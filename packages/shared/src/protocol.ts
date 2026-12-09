@@ -216,7 +216,8 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
       channel: ChatChannelSchema,
       request: RollRequestSchema,
       secret: z.boolean(),
-      preset: z.array(z.number().int().nullable()).max(DICE_MAX_COUNT).optional(),
+      // malformado vira undefined: a mensagem nunca é recusada por causa deste campo
+      preset: z.array(z.number().int().nullable()).max(DICE_MAX_COUNT).optional().catch(undefined),
     })
     .refine((m) => !m.secret || m.channel === 'table', 'secret roll only on the table channel'),
 ])

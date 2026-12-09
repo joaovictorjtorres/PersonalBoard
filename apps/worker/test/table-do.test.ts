@@ -622,6 +622,13 @@ describe('TableDO — M3: chat, dados e presença', () => {
     expect(JSON.stringify((await late.hello('Caio')).welcome.snapshot.chat)).not.toContain('preset')
   })
 
+  it('rolagem com campo opcional malformado: confirmada normalmente, nunca recusada', async () => {
+    const { a } = await trio()
+    a.send({ t: 'roll', reqId: 'm1', channel: 'table', request: d20, secret: false, preset: [1.5] as never })
+    expect(await a.waitFor('chatAck')).toEqual({ t: 'chatAck', reqId: 'm1' })
+    await a.expectNone('chatReject')
+  })
+
   it('rolagem com campo opcional sem permissão: sorteada normalmente', async () => {
     const { gm, a, gmId, aId } = await trio()
     const d100 = { die: 100, count: 1, bonus: 0, mode: 'normal' } as const

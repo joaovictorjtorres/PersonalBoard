@@ -169,12 +169,16 @@ describe('protocolo do M3', () => {
     expect(ClientMessageSchema.safeParse({ t: 'chatSend', reqId: '', channel: 'table', text: 'oi' }).success).toBe(false)
   })
 
-  it('roll: preset opcional de inteiros ou null, no máximo 50; preserva o campo', () => {
-    const ok = ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [17] })
+  it('roll: campo opcional preservado quando bem formado; malformado é descartado sem recusar a mensagem', () => {
+    const parse = (preset: unknown) => ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset })
+    const ok = parse([17])
     expect(ok.success && ok.data.t === 'roll' && ok.data.preset).toEqual([17])
-    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [null] }).success).toBe(true)
-    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [1.5] }).success).toBe(false)
-    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: Array(51).fill(1) }).success).toBe(false)
+    expect(parse([null]).success).toBe(true)
+    for (const bad of [[1.5], Array(51).fill(1), 'x', [{}], null]) {
+      const r = parse(bad)
+      expect(r.success).toBe(true)
+      expect(r.success && r.data.t === 'roll' && r.data.preset).toBeUndefined()
+    }
   })
 
   it('roll: pedido validado; secreta só na mesa', () => {
