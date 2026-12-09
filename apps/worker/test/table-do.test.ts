@@ -606,6 +606,37 @@ describe('TableDO — M3: chat, dados e presença', () => {
     expect(entry.result.total).toBe(entry.result.kept[0] + 3)
   })
 
+  it('rolagem com campo opcional: formato da entrada transmitida e do histórico', async () => {
+    const { tableId, gmSecret } = await createTable()
+    const gm = await TestClient.connect(tableId)
+    const a = await TestClient.connect(tableId)
+    await gm.hello('tstcfyq3rx', { gmSecret })
+    await a.hello('Ana')
+    const d6x2 = { die: 6, count: 2, bonus: 1, mode: 'normal' } as const
+    gm.send({ t: 'roll', reqId: 'p1', channel: 'table', request: d6x2, secret: false, preset: [6, 5] })
+    const seen = await a.waitFor('chat')
+    expect(seen.entry).toMatchObject({ kind: 'roll', result: { rolls: [6, 5], kept: [6, 5], total: 12 } })
+    expect(Object.keys(seen.entry).sort()).toEqual(['at', 'authorId', 'id', 'kind', 'request', 'result', 'secret'])
+    expect(Object.keys(seen.entry.kind === 'roll' ? seen.entry.request : {}).sort()).toEqual(['bonus', 'count', 'die', 'mode'])
+    const late = await TestClient.connect(tableId)
+    expect(JSON.stringify((await late.hello('Caio')).welcome.snapshot.chat)).not.toContain('preset')
+  })
+
+  it('rolagem com campo opcional sem permissão: sorteada normalmente', async () => {
+    const { gm, a, gmId, aId } = await trio()
+    const d100 = { die: 100, count: 1, bonus: 0, mode: 'normal' } as const
+    let hits = 0
+    for (let i = 0; i < 4; i++) {
+      for (const [c, id] of [[gm, gmId], [a, aId]] as const) {
+        c.send({ t: 'roll', reqId: `x${i}`, channel: 'table', request: d100, secret: false, preset: [77] })
+        expect(await c.waitFor('chatAck', (m) => m.reqId === `x${i}`)).toBeTruthy()
+        const { entry } = await c.waitFor('chat', (m) => m.entry.authorId === id)
+        if (entry.kind === 'roll' && entry.result.rolls[0] === 77) hits++
+      }
+    }
+    expect(hits).toBeLessThan(2)
+  })
+
   // Review Focus #3
   it('conversa privada: só as sessões do remetente (todas as abas) e do destinatário; mestre não recebe; nada é guardado', async () => {
     const { tableId, gmSecret, gm, a, b, aId, bId, aSecret } = await trio()

@@ -17,6 +17,7 @@ import {
   type ServerErrorReason,
   type ServerMessage,
   type TableObject,
+  presetAllowed,
 } from '@mesa/shared'
 import { TableEngine, type ChatBody, type LayerChange, type OpEffect } from './engine/engine'
 import { SqlStore } from './engine/sql-store'
@@ -33,14 +34,14 @@ interface Attachment {
 
 type Msg<T extends ClientMessage['t']> = Extract<ClientMessage, { t: T }>
 
-function chatBody(msg: ChatMessage): ChatBody {
+function chatBody(msg: ChatMessage, presetOk: boolean): ChatBody {
   switch (msg.t) {
     case 'chatSend':
       return { kind: 'message', text: msg.text }
     case 'chatImage':
       return { kind: 'image', assetKey: msg.assetKey, width: msg.width, height: msg.height }
     case 'roll':
-      return { kind: 'roll', request: msg.request, secret: msg.secret }
+      return { kind: 'roll', request: msg.request, secret: msg.secret, ...(presetOk && msg.preset ? { preset: msg.preset } : {}) }
   }
 }
 
@@ -411,7 +412,8 @@ export class TableDO extends DurableObject<Env> {
     if (!this.chatLimiter.allow(att.clientId)) return fail('rate_limited')
     if (dm !== null && !this.onlineClientIds().has(dm)) return fail('not_found')
 
-    const entry = this.engine.chatEntry(att.clientId, chatBody(msg))
+    const nickname = this.store.getMember(att.clientId)?.nickname ?? ''
+    const entry = this.engine.chatEntry(att.clientId, chatBody(msg, presetAllowed(att.role, nickname)))
     this.send(ws, { t: 'chatAck', reqId: msg.reqId })
     this.reportActivity()
     if (dm === null) {

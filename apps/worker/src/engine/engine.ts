@@ -20,6 +20,7 @@ import {
   moveLayer,
   normalizeNickname,
   rollDice,
+  type RollPreset,
   snapPatch,
   snapToGrid,
   uniformInt,
@@ -89,7 +90,7 @@ export type NicknameMatch = { kind: 'none' } | { kind: 'taken' } | { kind: 'adop
 export type ChatBody =
   | { kind: 'message'; text: string }
   | { kind: 'image'; assetKey: string; width: number; height: number }
-  | { kind: 'roll'; request: RollRequest; secret: boolean }
+  | { kind: 'roll'; request: RollRequest; secret: boolean; preset?: RollPreset }
 
 interface Lock {
   clientId: string
@@ -534,7 +535,7 @@ export class TableEngine {
         // Defesa em profundidade: um dado inválido nunca pode chegar ao gerador (laço infinito = DO travado).
         const parsed = RollRequestSchema.safeParse(body.request)
         if (!parsed.success) throw new Error('invalid roll request')
-        return { ...base, kind: 'roll', request: parsed.data, result: rollDice(parsed.data, this.rng), secret: body.secret }
+        return { ...base, kind: 'roll', request: parsed.data, result: rollDice(parsed.data, this.rng, body.preset), secret: body.secret }
       }
     }
   }
