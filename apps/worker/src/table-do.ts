@@ -200,6 +200,8 @@ export class TableDO extends DurableObject<Env> {
       case 'tokenVariantAdd':
       case 'tokenVariantDelete':
       case 'tokenDelete':
+      case 'tokenVariantsReorder':
+      case 'tokenVariantRename':
         return this.onToken(ws, att, msg)
     }
   }
@@ -480,12 +482,15 @@ export class TableDO extends DurableObject<Env> {
       this.send(ws, { t: 'draftAck', reqId: msg.reqId })
       return toOwner({ t: 'tokenRemoved', id: msg.tokenId })
     }
-    const res =
-      msg.t === 'tokenAdd'
-        ? this.engine.tokenAdd(att.clientId, msg.assetKey, msg.frame)
-        : msg.t === 'tokenVariantAdd'
-          ? this.engine.tokenVariantAdd(att.clientId, msg.tokenId, msg.assetKey)
-          : this.engine.tokenVariantDelete(att.clientId, msg.tokenId, msg.variantId)
+    const res = (() => {
+      switch (msg.t) {
+        case 'tokenAdd': return this.engine.tokenAdd(att.clientId, msg.assetKey, msg.frame)
+        case 'tokenVariantAdd': return this.engine.tokenVariantAdd(att.clientId, msg.tokenId, msg.assetKey)
+        case 'tokenVariantDelete': return this.engine.tokenVariantDelete(att.clientId, msg.tokenId, msg.variantId)
+        case 'tokenVariantsReorder': return this.engine.tokenVariantsReorder(att.clientId, msg.tokenId, msg.order)
+        case 'tokenVariantRename': return this.engine.tokenVariantRename(att.clientId, msg.tokenId, msg.variantId, msg.name)
+      }
+    })()
     if (!res.ok) return fail(res.reason)
     this.send(ws, { t: 'draftAck', reqId: msg.reqId })
     toOwner({ t: 'token', entry: res.entry })

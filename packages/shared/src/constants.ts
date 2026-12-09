@@ -72,4 +72,5 @@ export const TOKEN_LIMIT = 100
 export const TOKEN_VARIANT_LIMIT = 9
 /** O esquema dos objetos do mapa aceita até 10: tokens antigos (de antes do limite de 9) podem ter 10. */
 export const TOKEN_VARIANT_STORED_MAX = 10
+export const TOKEN_VARIANT_NAME_MAX = 32
 export const TOKEN_FRAME_MAX = 24

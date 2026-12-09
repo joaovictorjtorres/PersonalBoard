@@ -611,6 +611,34 @@ export class TableEngine {
     return { ok: true, entry, changes: this.syncPlacedTokens(clientId, entry) }
   }
 
+  /** Nova ordem (mesmos ids, sem faltar nem repetir); a primeira vira a base. Tokens no mapa mantêm a imagem. */
+  tokenVariantsReorder(clientId: string, tokenId: string, order: string[]): TokenResult {
+    const current = this.store.getToken(clientId, tokenId)
+    if (!current) return { ok: false, reason: 'not_found' }
+    const byId = new Map(current.variants.map((v) => [v.id, v]))
+    if (order.length !== byId.size || new Set(order).size !== order.length || !order.every((id) => byId.has(id))) {
+      return { ok: false, reason: 'invalid' }
+    }
+    const entry: TokenEntry = { ...current, variants: order.map((id) => byId.get(id)!) }
+    this.store.putToken(clientId, entry)
+    return { ok: true, entry, changes: this.syncPlacedTokens(clientId, entry) }
+  }
+
+  /** Nome só existe na biblioteca (o mapa guarda só as imagens); vazio tira o nome. */
+  tokenVariantRename(clientId: string, tokenId: string, variantId: string, name: string): TokenResult {
+    const current = this.store.getToken(clientId, tokenId)
+    if (!current || !current.variants.some((v) => v.id === variantId)) return { ok: false, reason: 'not_found' }
+    const trimmed = name.trim()
+    const variants = current.variants.map((v) => {
+      if (v.id !== variantId) return v
+      const { name: _old, ...rest } = v
+      return trimmed ? { ...rest, name: trimmed } : rest
+    })
+    const entry: TokenEntry = { ...current, variants }
+    this.store.putToken(clientId, entry)
+    return { ok: true, entry, changes: [] }
+  }
+
   /** Apagar da biblioteca não mexe nos tokens já colocados. */
   tokenDelete(clientId: string, tokenId: string): { ok: true } | { ok: false; reason: DraftRejectReason } {
     if (!this.store.getToken(clientId, tokenId)) return { ok: false, reason: 'not_found' }

@@ -8,6 +8,8 @@ export type TokenFrame = z.infer<typeof TokenFrameSchema>
 export interface TokenVariant {
   id: string
   assetKey: string
+  /** Vazio ou ausente: aparece como "Variação N". */
+  name?: string
 }
 
 /** Token da biblioteca pessoal: a primeira variação é a base. Só o dono recebe. */

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS } from './constants'
+import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS, TOKEN_VARIANT_NAME_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
 import {
   ChatChannelSchema,
   ChatImageSideSchema,
@@ -229,11 +229,13 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('tokenVariantAdd'), reqId: ReqIdSchema, tokenId: IdSchema, assetKey: z.string().regex(ASSET_KEY_RE) }),
   z.object({ t: z.literal('tokenVariantDelete'), reqId: ReqIdSchema, tokenId: IdSchema, variantId: IdSchema }),
   z.object({ t: z.literal('tokenDelete'), reqId: ReqIdSchema, tokenId: IdSchema }),
+  z.object({ t: z.literal('tokenVariantsReorder'), reqId: ReqIdSchema, tokenId: IdSchema, order: z.array(IdSchema).min(1).max(TOKEN_VARIANT_STORED_MAX) }),
+  z.object({ t: z.literal('tokenVariantRename'), reqId: ReqIdSchema, tokenId: IdSchema, variantId: IdSchema, name: z.string().max(TOKEN_VARIANT_NAME_MAX) }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessageSchema>
 export type ChatMessage = Extract<ClientMessage, { t: 'chatSend' | 'chatImage' | 'roll' }>
 export type DraftMessage = Extract<ClientMessage, { t: 'draftAdd' | 'draftEdit' | 'draftDelete' }>
-export type TokenMessage = Extract<ClientMessage, { t: 'tokenAdd' | 'tokenVariantAdd' | 'tokenVariantDelete' | 'tokenDelete' }>
+export type TokenMessage = Extract<ClientMessage, { t: 'tokenAdd' | 'tokenVariantAdd' | 'tokenVariantDelete' | 'tokenDelete' | 'tokenVariantsReorder' | 'tokenVariantRename' }>
 
 /** `opId` de uma mensagem `{ t: 'op' }` que falhou no schema, para responder `reject invalid`. */
 export function readOpId(json: unknown): string | null {
@@ -323,7 +325,7 @@ export type ServerMessage =
   /** O mestre renomeou a mesa na página local. */
   | { t: 'tableRenamed'; name: string }
 
-const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete', 'tokenAdd', 'tokenVariantAdd', 'tokenVariantDelete', 'tokenDelete'])
+const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete', 'tokenAdd', 'tokenVariantAdd', 'tokenVariantDelete', 'tokenDelete', 'tokenVariantsReorder', 'tokenVariantRename'])
 
 /** `reqId` de uma mensagem do rascunho que falhou no schema, para responder `draftReject invalid`. */
 export function readDraftReqId(json: unknown): string | null {

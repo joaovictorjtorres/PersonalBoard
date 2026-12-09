@@ -349,6 +349,16 @@ describe('tokens', () => {
     expect(TableObjectSchema.safeParse(withVariants(11)).success).toBe(false)
   })
 
+  it('reordenar e renomear variações', () => {
+    expect(ok({ t: 'tokenVariantsReorder', reqId: 'r', tokenId: 'tk1', order: ['v1', 'v2'] })).toBe(true)
+    expect(ok({ t: 'tokenVariantsReorder', reqId: 'r', tokenId: 'tk1', order: [] })).toBe(false)
+    expect(ok({ t: 'tokenVariantsReorder', reqId: 'r', tokenId: 'tk1', order: Array.from({ length: 11 }, (_, i) => `v${i}`) })).toBe(false)
+    expect(ok({ t: 'tokenVariantRename', reqId: 'r', tokenId: 'tk1', variantId: 'v1', name: 'Ferido' })).toBe(true)
+    expect(ok({ t: 'tokenVariantRename', reqId: 'r', tokenId: 'tk1', variantId: 'v1', name: '' })).toBe(true)
+    expect(ok({ t: 'tokenVariantRename', reqId: 'r', tokenId: 'tk1', variantId: 'v1', name: 'x'.repeat(33) })).toBe(false)
+    expect(readDraftReqId({ t: 'tokenVariantRename', reqId: 'r7' })).toBe('r7')
+  })
+
   it('patch aceita assetKey', () => {
     expect(ObjectPatchSchema.safeParse({ assetKey: k2 }).success).toBe(true)
     expect(ObjectPatchSchema.safeParse({ assetKey: 'x' }).success).toBe(false)

@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TURNS, type NewObject, type Op } from '@mesa/shared'
+import { DEFAULT_TURNS, type NewObject, type Op, type TokenEntry } from '@mesa/shared'
 import { SqlStore } from '../src/engine/sql-store'
 import { LOCAL, TestClient, createTable, playerKeyOf, tokenObject } from './helpers'
 
@@ -1351,6 +1351,62 @@ describe('TableDO — tokens', () => {
     expect(await a2.waitFor('tokenRemoved')).toEqual({ t: 'tokenRemoved', id: t2.id })
     a.send({ t: 'tokenDelete', reqId: 'd3', tokenId: 'nao_existe' })
     expect(await a.waitFor('draftReject', (m) => m.reqId === 'd3')).toMatchObject({ reason: 'not_found' })
+  })
+
+  /** Token de `a` com três imagens [k1, k2, k3], ids v1..v3, gravado direto (sem gastar o limite de taxa). */
+  async function threeVariantToken(tableId: string, a: TestClient, aId: string) {
+    const t = await addToken(a, 'r3v')
+    const entry: TokenEntry = { ...t, variants: [{ id: 'v1', assetKey: k1 }, { id: 'v2', assetKey: k2 }, { id: 'v3', assetKey: k3 }] }
+    await runInDurableObject(env.TABLES.get(env.TABLES.idFromName(tableId)), (_i, state) => new SqlStore(state.storage.sql).putToken(aId, entry))
+    return entry
+  }
+
+  it('reordenar: nova ordem para o dono; token no mapa mantém a imagem e troca a ordem', async () => {
+    const { tableId, gm, a, a2, aId } = await setup()
+    const t = await threeVariantToken(tableId, a, aId)
+    const placed = tokenObject({ assetKey: k2, token: { ref: t.id, variants: [k1, k2, k3] } } as Partial<NewObject>)
+    a.send(op('c1', { kind: 'create', object: placed }))
+    await a.waitFor('ack', (m) => m.opId === 'c1')
+    a.send({ t: 'tokenVariantsReorder', reqId: 'o1', tokenId: t.id, order: ['v3', 'v1', 'v2'] })
+    await a.waitFor('draftAck', (m) => m.reqId === 'o1')
+    const entry = (await a2.waitFor('token', (m) => m.entry.variants[0]?.id === 'v3')).entry
+    expect(entry.variants.map((v) => v.assetKey)).toEqual([k3, k1, k2])
+    const batch = await gm.waitFor('batch', (m) => m.ops.some((o) => o.kind === 'upsert' && o.object.id === placed.id))
+    const up = batch.ops.find((o) => o.kind === 'upsert' && o.object.id === placed.id)
+    expect(up?.kind === 'upsert' && up.object.type === 'image' && [up.object.assetKey, up.object.token?.variants]).toEqual([k2, [k3, k1, k2]])
+  })
+
+  it('reordenar: ids faltando, sobrando ou repetidos → invalid; token inexistente → not_found', async () => {
+    const { tableId, a, aId, aSecret } = await setup()
+    const t = await threeVariantToken(tableId, a, aId)
+    const bad = [['v1'], ['v1', 'v2', 'v3', 'vx'], ['v1', 'v1', 'v2']]
+    for (const [i, order] of bad.entries()) {
+      a.send({ t: 'tokenVariantsReorder', reqId: `b${i}`, tokenId: t.id, order })
+      expect(await a.waitFor('draftReject', (m) => m.reqId === `b${i}`)).toMatchObject({ reason: 'invalid' })
+    }
+    a.send({ t: 'tokenVariantsReorder', reqId: 'nf', tokenId: 'nao_existe', order: ['v1'] })
+    expect(await a.waitFor('draftReject', (m) => m.reqId === 'nf')).toMatchObject({ reason: 'not_found' })
+    const a3 = await TestClient.connect(tableId)
+    const { welcome } = await a3.hello('Ana', { clientId: aId, clientSecret: aSecret })
+    expect(welcome.snapshot.tokens).toEqual([t])
+  })
+
+  it('renomear: guarda sem espaços nas pontas; vazio ou só espaços tira o nome; outro dono não acha', async () => {
+    const { tableId, gm, a, b, aId } = await setup()
+    const t = await threeVariantToken(tableId, a, aId)
+    a.send({ t: 'tokenVariantRename', reqId: 'n1', tokenId: t.id, variantId: 'v2', name: '  Ferido ' })
+    await a.waitFor('draftAck', (m) => m.reqId === 'n1')
+    const named = (await a.waitFor('token', (m) => m.entry.variants[1]?.name === 'Ferido')).entry
+    expect(named.variants[1]).toEqual({ id: 'v2', assetKey: k2, name: 'Ferido' })
+    a.send({ t: 'tokenVariantRename', reqId: 'n2', tokenId: t.id, variantId: 'v2', name: '   ' })
+    await a.waitFor('draftAck', (m) => m.reqId === 'n2')
+    const cleared = (await a.waitFor('token', (m) => m.entry.variants[1]?.name === undefined)).entry
+    expect(cleared.variants[1]).toEqual({ id: 'v2', assetKey: k2 })
+    a.send({ t: 'tokenVariantRename', reqId: 'n3', tokenId: t.id, variantId: 'vx', name: 'X' })
+    expect(await a.waitFor('draftReject', (m) => m.reqId === 'n3')).toMatchObject({ reason: 'not_found' })
+    b.send({ t: 'tokenVariantRename', reqId: 'n4', tokenId: t.id, variantId: 'v1', name: 'X' })
+    expect(await b.waitFor('draftReject', (m) => m.reqId === 'n4')).toMatchObject({ reason: 'not_found' })
+    expect(gm.messages.some((m) => m.t === "batch")).toBe(false)
   })
 
   it('outro membro não mexe na biblioteca alheia', async () => {
