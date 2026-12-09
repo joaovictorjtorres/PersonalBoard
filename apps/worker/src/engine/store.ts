@@ -1,4 +1,4 @@
-import type { ChatEntry, DraftEntry, Layer, Role, TableObject, TableSettings, Turns } from '@mesa/shared'
+import type { ChatEntry, DraftEntry, Layer, TokenEntry, Role, TableObject, TableSettings, Turns } from '@mesa/shared'
 
 export interface TableMeta {
   id: string
@@ -67,4 +67,13 @@ export interface TableStore {
   deleteDraftsOf(clientId: string): void
   /** Chaves das imagens de todos os rascunhos (limpeza de arquivos ao apagar a mesa). */
   listDraftImageKeys(): string[]
+  /** Biblioteca de tokens por membro, em ordem de criação. */
+  listTokens(clientId: string): TokenEntry[]
+  getToken(clientId: string, id: string): TokenEntry | null
+  putToken(clientId: string, entry: TokenEntry): void
+  deleteToken(clientId: string, id: string): void
+  countTokens(clientId: string): number
+  deleteTokensOf(clientId: string): void
+  /** Chaves de todas as variações de todas as bibliotecas (limpeza de arquivos). */
+  listTokenImageKeys(): string[]
 }

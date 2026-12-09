@@ -90,4 +90,25 @@ export function checkStoreContract(store: TableStore): void {
   expect(store.listDrafts('A')).toEqual([])
   expect(store.listDraftImageKeys()).toEqual([])
   expect(store.listDrafts('B')).toEqual([{ id: 'n3', at: 3, kind: 'text', text: 'da Bia' }])
+
+  // Tokens: biblioteca por membro, em ordem de criação
+  const t1 = { id: 'tk1', at: 1, frame: { color: '#ff0000', width: 6 }, variants: [{ id: 'v1', assetKey: '1'.repeat(64) }] }
+  const t2 = { id: 'tk2', at: 2, frame: { color: '#00ff00', width: 0 }, variants: [{ id: 'v2', assetKey: '2'.repeat(64) }] }
+  expect(store.listTokens('A')).toEqual([])
+  store.putToken('A', t1)
+  store.putToken('A', t2)
+  store.putToken('B', { ...t1, id: 'tk3' })
+  store.putToken('A', { ...t1, variants: [...t1.variants, { id: 'v9', assetKey: '9'.repeat(64) }] })
+  expect(store.listTokens('A').map((t) => t.id)).toEqual(['tk1', 'tk2'])
+  expect(store.getToken('A', 'tk1')?.variants).toHaveLength(2)
+  expect(store.getToken('A', 'tk3')).toBeNull()
+  expect(store.countTokens('A')).toBe(2)
+  expect([...new Set(store.listTokenImageKeys())].sort()).toEqual(['1'.repeat(64), '2'.repeat(64), '9'.repeat(64)])
+  store.deleteToken('A', 'tk3')
+  expect(store.countTokens('B')).toBe(1)
+  store.deleteToken('A', 'tk2')
+  expect(store.listTokens('A').map((t) => t.id)).toEqual(['tk1'])
+  store.deleteTokensOf('A')
+  expect(store.listTokens('A')).toEqual([])
+  expect(store.listTokens('B').map((t) => t.id)).toEqual(['tk3'])
 }

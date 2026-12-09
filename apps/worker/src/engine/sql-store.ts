@@ -5,6 +5,7 @@ import {
   parseTurns,
   type ChatEntry,
   type DraftEntry,
+  type TokenEntry,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -27,6 +28,8 @@ export class SqlStore implements TableStore {
     sql.exec('CREATE TABLE IF NOT EXISTS player_key (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL)')
     sql.exec('CREATE INDEX IF NOT EXISTS drafts_client ON drafts (client_id, seq)')
+    sql.exec('CREATE TABLE IF NOT EXISTS tokens (id TEXT NOT NULL, client_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (client_id, id))')
+    sql.exec('CREATE INDEX IF NOT EXISTS tokens_client ON tokens (client_id, seq)')
   }
 
   getMeta(): TableMeta | null {
@@ -214,5 +217,48 @@ export class SqlStore implements TableStore {
       .toArray()
       .map((r) => JSON.parse(r.data) as DraftEntry)
       .flatMap((d) => (d.kind === 'image' ? [d.assetKey] : []))
+  }
+
+  listTokens(clientId: string): TokenEntry[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM tokens WHERE client_id = ? ORDER BY seq', clientId)
+      .toArray()
+      .map((r) => JSON.parse(r.data) as TokenEntry)
+  }
+
+  getToken(clientId: string, id: string): TokenEntry | null {
+    const row = this.sql.exec<{ data: string }>('SELECT data FROM tokens WHERE id = ? AND client_id = ?', id, clientId).toArray()[0]
+    return row ? (JSON.parse(row.data) as TokenEntry) : null
+  }
+
+  putToken(clientId: string, entry: TokenEntry): void {
+    const data = JSON.stringify(entry)
+    const updated = this.sql.exec('UPDATE tokens SET data = ? WHERE id = ? AND client_id = ?', data, entry.id, clientId).rowsWritten
+    if (updated > 0) return
+    this.sql.exec(
+      'INSERT INTO tokens (id, client_id, seq, data) VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM tokens), ?)',
+      entry.id,
+      clientId,
+      data,
+    )
+  }
+
+  deleteToken(clientId: string, id: string): void {
+    this.sql.exec('DELETE FROM tokens WHERE id = ? AND client_id = ?', id, clientId)
+  }
+
+  countTokens(clientId: string): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM tokens WHERE client_id = ?', clientId).one().n
+  }
+
+  deleteTokensOf(clientId: string): void {
+    this.sql.exec('DELETE FROM tokens WHERE client_id = ?', clientId)
+  }
+
+  listTokenImageKeys(): string[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM tokens')
+      .toArray()
+      .flatMap((r) => (JSON.parse(r.data) as TokenEntry).variants.map((v) => v.assetKey))
   }
 }

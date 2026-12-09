@@ -5,6 +5,7 @@ import {
   defaultTurns,
   type ChatEntry,
   type DraftEntry,
+  type TokenEntry,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -26,6 +27,7 @@ export class MemoryStore implements TableStore {
   private playerKeyHash: string | null = null
   /** clientId → notas em ordem de criação. */
   private drafts = new Map<string, DraftEntry[]>()
+  private tokens = new Map<string, TokenEntry[]>()
 
   getMeta() { return this.meta }
 
@@ -100,6 +102,20 @@ export class MemoryStore implements TableStore {
   countDrafts(clientId: string) { return this.drafts.get(clientId)?.length ?? 0 }
   deleteDraftsOf(clientId: string) { this.drafts.delete(clientId) }
   listDraftImageKeys() { return [...this.drafts.values()].flat().flatMap((d) => (d.kind === 'image' ? [d.assetKey] : [])) }
+  listTokens(clientId: string) { return [...(this.tokens.get(clientId) ?? [])] }
+  getToken(clientId: string, id: string) { return this.tokens.get(clientId)?.find((t) => t.id === id) ?? null }
+  putToken(clientId: string, entry: TokenEntry) {
+    const list = this.tokens.get(clientId) ?? []
+    const i = list.findIndex((t) => t.id === entry.id)
+    this.tokens.set(clientId, i >= 0 ? list.map((t, j) => (j === i ? entry : t)) : [...list, entry])
+  }
+  deleteToken(clientId: string, id: string) {
+    const list = this.tokens.get(clientId)
+    if (list) this.tokens.set(clientId, list.filter((t) => t.id !== id))
+  }
+  countTokens(clientId: string) { return this.tokens.get(clientId)?.length ?? 0 }
+  deleteTokensOf(clientId: string) { this.tokens.delete(clientId) }
+  listTokenImageKeys() { return [...this.tokens.values()].flat().flatMap((t) => t.variants.map((v) => v.assetKey)) }
 
   getTurns() { return structuredClone(this.turns) }
   putTurns(turns: Turns) { this.turns = structuredClone(turns) }
