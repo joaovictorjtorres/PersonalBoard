@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LAYERS, DEFAULT_SETTINGS, type ChatEntry, type Member, type ServerMessage } from '@mesa/shared'
-import { closeDmTab, openDmTab, selectChatTab, setChatOpen } from '../src/store/chat'
+import { clearDm, openDmTab, privateUnread, selectChatView, selectDmPeer, setChatOpen } from '../src/store/chat'
 import { reduceServer } from '../src/store/reducers'
 import { makeInitialState, type TableState } from '../src/store/state'
 
@@ -20,7 +20,7 @@ describe('chat da mesa', () => {
   it('welcome carrega o histórico já filtrado pelo servidor; aba Mesa ativa e painel aberto', () => {
     const s = joined([msg('a'), msg('b')])
     expect(ids(s.chatTable)).toEqual(['a', 'b'])
-    expect(s.chatActive).toBe('table')
+    expect(s.chatView).toBe('table')
     expect(s.chatOpen).toBe(true)
   })
 
@@ -57,52 +57,45 @@ describe('chat da mesa', () => {
 })
 
 describe('conversas privadas', () => {
-  it('mensagem recebida sem aba cria a aba sem tirar o foco e conta não lida', () => {
+  it('mensagem recebida não tira o foco da Mesa e conta não lida da pessoa', () => {
     const s = receive(joined(), { dm: 'bia' }, msg('d1'))
-    expect(s.chatTabs).toEqual(['bia'])
-    expect(s.chatActive).toBe('table')
+    expect(s.chatView).toBe('table')
     expect(s.chatUnread.bia).toBe(1)
+    expect(privateUnread(s)).toBe(1)
     expect(ids(s.chatDms.bia)).toEqual(['d1'])
   })
 
-  it('abrir a aba foca, abre o painel e zera as não lidas', () => {
+  it('openDmTab abre o painel na aba Privado com a pessoa escolhida e zera as não lidas dela', () => {
     let s = setChatOpen(receive(joined(), { dm: 'bia' }, msg('d1')), false)
     s = openDmTab(s, 'bia')
-    expect(s.chatActive).toBe('bia')
-    expect(s.chatOpen).toBe(true)
+    expect([s.chatOpen, s.chatView, s.chatPeer, s.chatUnread.bia]).toEqual([true, 'private', 'bia', undefined])
+  })
+
+  it('em Privado com outra pessoa escolhida, mensagem da Bia conta não lida', () => {
+    let s = selectDmPeer(selectChatView(joined(), 'private'), 'caio')
+    s = receive(s, { dm: 'bia' }, msg('d1'))
+    expect(s.chatUnread.bia).toBe(1)
+  })
+
+  it('selectDmPeer zera as não lidas da pessoa; selectChatView("table") zera as da Mesa', () => {
+    let s = receive(receive(selectChatView(joined(), 'private'), 'table', msg('t1')), { dm: 'bia' }, msg('d1'))
+    s = selectDmPeer(s, 'bia')
     expect(s.chatUnread.bia).toBeUndefined()
-    expect(s.chatTabs).toEqual(['bia'])
-  })
-
-  it('selecionar aba zera as não lidas dela', () => {
-    let s = receive(joined(), { dm: 'bia' }, msg('d1'))
-    s = selectChatTab(s, 'bia')
-    expect(s.chatActive).toBe('bia')
-    expect(s.chatUnread.bia).toBeUndefined()
-  })
-
-  it('fechar a aba apaga o histórico e volta para Mesa; reabrir começa vazia', () => {
-    let s = openDmTab(receive(joined(), { dm: 'bia' }, msg('d1')), 'bia')
-    s = closeDmTab(s, 'bia')
-    expect(s.chatTabs).toEqual([])
-    expect(s.chatDms).toEqual({})
-    expect(s.chatActive).toBe('table')
-    s = openDmTab(s, 'bia')
-    expect(ids(s.chatDms.bia)).toEqual([])
-  })
-
-  it('fechar a aba ativa com o painel aberto zera as não lidas da Mesa', () => {
-    let s = openDmTab(joined(), 'bia')
-    s = receive(s, 'table', msg('t1'))
     expect(s.chatUnread.table).toBe(1)
-    s = closeDmTab(s, 'bia')
+    s = selectChatView(s, 'table')
     expect(s.chatUnread.table).toBeUndefined()
   })
 
-  it('reconexão mantém as abas privadas e o histórico local; pedidos pendentes são esquecidos', () => {
-    let s: TableState = { ...receive(joined(), { dm: 'bia' }, msg('d1')), chatPending: { r1: 'table' } }
+  it('clearDm apaga histórico e não lidas e mantém a pessoa escolhida', () => {
+    let s = openDmTab(receive(joined(), { dm: 'bia' }, msg('d1')), 'bia')
+    s = clearDm(s, 'bia')
+    expect([s.chatDms.bia, s.chatPeer, s.chatView]).toEqual([undefined, 'bia', 'private'])
+  })
+
+  it('reconexão mantém conversas, aba e pessoa escolhida; pedidos pendentes são esquecidos', () => {
+    let s: TableState = { ...openDmTab(receive(joined(), { dm: 'bia' }, msg('d1')), 'bia'), chatPending: { r1: 'table' } }
     s = reduceServer(s, welcome([msg('t1')]), 0)
-    expect(s.chatTabs).toEqual(['bia'])
+    expect([s.chatView, s.chatPeer]).toEqual(['private', 'bia'])
     expect(ids(s.chatDms.bia)).toEqual(['d1'])
     expect(ids(s.chatTable)).toEqual(['t1'])
     expect(s.chatPending).toEqual({})

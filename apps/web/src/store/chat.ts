@@ -4,6 +4,8 @@ import type { TableState } from './state'
 /** 'table' ou o clientId da outra pessoa da conversa privada. */
 export type ChatTab = string
 
+export type ChatView = 'table' | 'private'
+
 export function tabOf(channel: ChatChannel): ChatTab {
   return channel === 'table' ? 'table' : channel.dm
 }
@@ -18,49 +20,50 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return rest
 }
 
-/** Entrada nova: mesa (até 200) ou conversa privada (cria a aba sem tirar o foco). */
+/** Aba do chat à vista: 'table', o clientId escolhido em Privado, ou null (Privado sem ninguém escolhido). */
+export function activeTab(s: Pick<TableState, 'chatView' | 'chatPeer'>): ChatTab | null {
+  return s.chatView === 'table' ? 'table' : s.chatPeer
+}
+
+/** Soma das não lidas de todas as conversas privadas. */
+export function privateUnread(s: Pick<TableState, 'chatUnread'>): number {
+  return Object.entries(s.chatUnread).reduce((sum, [tab, n]) => (tab === 'table' ? sum : sum + n), 0)
+}
+
+function markSeen<S extends TableState>(s: S): S {
+  const tab = activeTab(s)
+  return s.chatOpen && tab ? { ...s, chatUnread: without(s.chatUnread, tab) } : s
+}
+
+/** Entrada nova: mesa (até 200) ou conversa privada (guarda sem tirar o foco). */
 export function reduceChatEntry<S extends TableState>(s: S, channel: ChatChannel, entry: ChatEntry): S {
   const tab = tabOf(channel)
-  const unseen = entry.authorId !== s.self?.clientId && (!s.chatOpen || s.chatActive !== tab)
+  const unseen = entry.authorId !== s.self?.clientId && (!s.chatOpen || activeTab(s) !== tab)
   const chatUnread = unseen ? { ...s.chatUnread, [tab]: (s.chatUnread[tab] ?? 0) + 1 } : s.chatUnread
   if (tab === 'table') return { ...s, chatTable: [...s.chatTable, entry].slice(-CHAT_HISTORY_LIMIT), chatUnread }
-  return {
-    ...s,
-    chatTabs: s.chatTabs.includes(tab) ? s.chatTabs : [...s.chatTabs, tab],
-    chatDms: { ...s.chatDms, [tab]: [...(s.chatDms[tab] ?? []), entry] },
-    chatUnread,
-  }
+  return { ...s, chatDms: { ...s.chatDms, [tab]: [...(s.chatDms[tab] ?? []), entry] }, chatUnread }
 }
 
+/** Abre o painel na aba Privado com a pessoa escolhida. */
 export function openDmTab<S extends TableState>(s: S, clientId: string): S {
-  return {
-    ...s,
-    chatOpen: true,
-    chatActive: clientId,
-    chatTabs: s.chatTabs.includes(clientId) ? s.chatTabs : [...s.chatTabs, clientId],
-    chatUnread: without(s.chatUnread, clientId),
-  }
+  return markSeen({ ...s, chatOpen: true, chatView: 'private', chatPeer: clientId })
 }
 
-/** Fechar a aba apaga o histórico dela (não há cópia no servidor). */
-export function closeDmTab<S extends TableState>(s: S, clientId: string): S {
-  const next: S = {
-    ...s,
-    chatTabs: s.chatTabs.filter((t) => t !== clientId),
-    chatDms: without(s.chatDms, clientId),
-    chatUnread: without(s.chatUnread, clientId),
-    chatActive: s.chatActive === clientId ? 'table' : s.chatActive,
-  }
-  // voltou para a Mesa à vista: o que chegou nela enquanto a aba privada estava ativa já foi visto
-  return s.chatActive === clientId && s.chatOpen ? { ...next, chatUnread: without(next.chatUnread, 'table') } : next
+export function selectChatView<S extends TableState>(s: S, view: ChatView): S {
+  return markSeen({ ...s, chatView: view })
 }
 
-export function selectChatTab<S extends TableState>(s: S, tab: ChatTab): S {
-  return { ...s, chatActive: tab, chatUnread: without(s.chatUnread, tab) }
+export function selectDmPeer<S extends TableState>(s: S, clientId: string | null): S {
+  return markSeen({ ...s, chatPeer: clientId })
+}
+
+/** Apaga a conversa com a pessoa (não há cópia no servidor); continua escolhida. */
+export function clearDm<S extends TableState>(s: S, clientId: string): S {
+  return { ...s, chatDms: without(s.chatDms, clientId), chatUnread: without(s.chatUnread, clientId) }
 }
 
 export function setChatOpen<S extends TableState>(s: S, open: boolean): S {
-  return { ...s, chatOpen: open, chatUnread: open ? without(s.chatUnread, s.chatActive) : s.chatUnread }
+  return markSeen({ ...s, chatOpen: open })
 }
 
 export function chatRejectText(reason: ChatRejectReason, channel: ChatChannel | undefined, members: Record<string, Member>): string {

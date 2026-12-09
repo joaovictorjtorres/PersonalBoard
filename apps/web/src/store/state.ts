@@ -151,10 +151,10 @@ export interface TableState {
   chatTable: ChatEntry[]
   /** Histórico das conversas privadas abertas, por clientId da outra pessoa (só no cliente). */
   chatDms: Record<string, ChatEntry[]>
-  /** Abas privadas abertas, em ordem de abertura. */
-  chatTabs: string[]
-  /** 'table' ou o clientId da conversa privada. */
-  chatActive: string
+  /** Aba do chat: Mesa ou Privado. */
+  chatView: 'table' | 'private'
+  /** Pessoa escolhida em Privado (clientId) ou null. */
+  chatPeer: string | null
   /** Não lidas por aba; ausente = 0. */
   chatUnread: Record<string, number>
   chatOpen: boolean
@@ -219,8 +219,8 @@ export function makeInitialState(): TableState {
     shapeFill: { enabled: false, color: null, opacity: 0.3 },
     chatTable: [],
     chatDms: {},
-    chatTabs: [],
-    chatActive: 'table',
+    chatView: 'table',
+    chatPeer: null,
     chatUnread: {},
     chatOpen: true,
     chatPending: {},

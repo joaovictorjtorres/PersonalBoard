@@ -90,6 +90,28 @@ describe('ações de chat', () => {
     expect(b).toMatchObject({ channel: { dm: 'bia' }, secret: false })
   })
 
+  it('em Privado sem pessoa escolhida: avisa "Escolha para quem enviar" e não envia', () => {
+    const store = connected()
+    store.getState().actions.selectChatView('private')
+    expect(store.getState().actions.sendChatText('oi')).toBe(false)
+    expect(chatSent()).toEqual([])
+    expect(store.getState().toasts.at(-1)?.text).toBe('Escolha para quem enviar')
+  })
+
+  it('em Privado com a Bia escolhida: chatSend vai no canal { dm: "bia" }', () => {
+    const store = connected()
+    store.getState().actions.openDm('bia')
+    store.getState().actions.sendChatText('oi')
+    expect(chatSent()[0].channel).toEqual({ dm: 'bia' })
+  })
+
+  it('pessoa escolhida que saiu da mesa: avisa e não envia', () => {
+    const store = connected()
+    store.getState().actions.openDm('fantasma')
+    expect(store.getState().actions.sendChatText('oi')).toBe(false)
+    expect(chatSent()).toEqual([])
+  })
+
   it('sem conexão: avisa e não envia', async () => {
     const store = createTableStore('T', { createSocket: (url) => new FakeSocket(url) })
     expect(store.getState().actions.sendChatText('oi')).toBe(false)

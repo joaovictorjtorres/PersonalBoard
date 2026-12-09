@@ -15,7 +15,7 @@ const MODES: Array<{ mode: RollMode; label: string }> = [
 export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(ref, onClose)
-  const onTable = useTable((s) => s.chatActive === 'table')
+  const onTable = useTable((s) => s.chatView === 'table')
   const actions = useTableActions()
   // Lembra a última configuração usada (salva ao rolar).
   const [config, setConfig] = useState<DiceConfig>(() => loadDiceConfig())

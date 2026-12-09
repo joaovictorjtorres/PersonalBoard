@@ -25,7 +25,7 @@ import { rulerBend as bendRuler, rulerMoveTo, rulerStart } from '../canvas/ruler
 import { addToast, canUseLayer, isLockedByOther, reduceServer, reduceStatus, reduceSubmitBatch } from './reducers'
 import { rotatedBounds } from '../canvas/bounds'
 import { linkedImage, turnNameFor } from './turns'
-import { channelOf, closeDmTab, openDmTab, selectChatTab, setChatOpen, type ChatTab } from './chat'
+import { activeTab, channelOf, clearDm, openDmTab, selectChatView, selectDmPeer, setChatOpen, type ChatView } from './chat'
 import { addArea, collectSelection, selectionLayerIds, selectionOfIds, type SelectContext, type SelectionArea, type SelectShape } from '../selection/model'
 import { planControl, planDelete, planMove, planToLayer, type PlanInput } from '../selection/plan'
 import { reconcileSelection } from '../selection/reconcile'
@@ -89,8 +89,10 @@ export interface TableActions {
   sendRoll(request: RollRequest, secret: boolean): boolean
   sendChatImage(file: Blob): Promise<void>
   openDm(clientId: string): void
-  closeDm(clientId: string): void
-  selectChatTab(tab: ChatTab): void
+  selectChatView(view: ChatView): void
+  selectDmPeer(clientId: string | null): void
+  /** Apaga a conversa privada com a pessoa (só existe no navegador). */
+  clearDm(clientId: string): void
   setChatOpen(open: boolean): void
   /** Mestre: põe o token (imagem) no fim da ordem de turnos e abre a janela se estiver fechada. */
   addTokenToTurns(objectId: string): void
@@ -161,6 +163,17 @@ export function createTableStore(
       set(reduceSubmitBatch(s, items, { isUndo, groupId: `g_${nanoid()}`, ...(failText ? { failText } : {}) }))
       for (const { opId, op } of items) sync.sendOp(opId, op)
       return true
+    }
+
+    /** Canal da aba à vista; Privado sem ninguém (ou com alguém que saiu da mesa) avisa e devolve null. */
+    const activeChannel = (): ChatChannel | null => {
+      const s = get()
+      const tab = activeTab(s)
+      if (tab === null || (tab !== 'table' && !s.members[tab])) {
+        set(addToast(s, 'Escolha para quem enviar'))
+        return null
+      }
+      return channelOf(tab)
     }
 
     // Mensagens de chat não entram na fila de reenvio: sem conexão, avisa e não envia.
@@ -412,17 +425,20 @@ export function createTableStore(
           return false
         }
         if (command?.kind === 'roll') return actions.sendRoll(command.request, false)
-        const channel = channelOf(get().chatActive)
+        const channel = activeChannel()
+        if (!channel) return false
         return sendChat(channel, (reqId) => ({ t: 'chatSend', reqId, channel, text: trimmed.slice(0, CHAT_TEXT_MAX) }))
       },
       sendRoll(request, secret) {
-        const channel = channelOf(get().chatActive)
+        const channel = activeChannel()
+        if (!channel) return false
         // "Só o mestre vê" não existe na conversa privada.
         return sendChat(channel, (reqId) => ({ t: 'roll', reqId, channel, request, secret: secret && channel === 'table' }))
       },
       async sendChatImage(file) {
         // canal capturado antes do upload: trocar de aba durante o envio não muda o destino
-        const channel = channelOf(get().chatActive)
+        const channel = activeChannel()
+        if (!channel) return
         if (get().status !== 'open' || !sync) {
           set((s) => addToast(s, 'Sem conexão. Aguarde reconectar'))
           return
@@ -437,8 +453,9 @@ export function createTableStore(
         }
       },
       openDm: (clientId) => set((s) => openDmTab(s, clientId)),
-      closeDm: (clientId) => set((s) => closeDmTab(s, clientId)),
-      selectChatTab: (tab) => set((s) => selectChatTab(s, tab)),
+      selectChatView: (view) => set((s) => selectChatView(s, view)),
+      selectDmPeer: (clientId) => set((s) => selectDmPeer(s, clientId)),
+      clearDm: (clientId) => set((s) => clearDm(s, clientId)),
       setChatOpen: (open) => set((s) => setChatOpen(s, open)),
       addTokenToTurns(objectId) {
         const s = get()
