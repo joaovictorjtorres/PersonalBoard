@@ -69,4 +69,25 @@ export function checkStoreContract(store: TableStore): void {
   expect(store.getPlayerKeyHash()).toBe('k2')
   store.setGmSecretHash('novo')
   expect(store.getMeta()?.gmSecretHash).toBe('novo')
+
+  // Rascunho: por membro, em ordem de criação; substituir mantém a posição
+  const k = 'c'.repeat(64)
+  expect(store.listDrafts('A')).toEqual([])
+  store.putDraft('A', { id: 'n1', at: 1, kind: 'text', text: 'um' })
+  store.putDraft('A', { id: 'n2', at: 2, kind: 'image', assetKey: k, width: 4, height: 5 })
+  store.putDraft('B', { id: 'n3', at: 3, kind: 'text', text: 'da Bia' })
+  store.putDraft('A', { id: 'n1', at: 1, editedAt: 9, kind: 'text', text: 'um editado' })
+  expect(store.listDrafts('A').map((d) => d.id)).toEqual(['n1', 'n2'])
+  expect(store.getDraft('A', 'n1')).toEqual({ id: 'n1', at: 1, editedAt: 9, kind: 'text', text: 'um editado' })
+  expect(store.getDraft('A', 'n3')).toBeNull()
+  expect(store.countDrafts('A')).toBe(2)
+  expect(store.listDraftImageKeys()).toEqual([k])
+  store.deleteDraft('A', 'n3') // de outro dono: nada muda
+  expect(store.countDrafts('B')).toBe(1)
+  store.deleteDraft('A', 'n1')
+  expect(store.listDrafts('A').map((d) => d.id)).toEqual(['n2'])
+  store.deleteDraftsOf('A')
+  expect(store.listDrafts('A')).toEqual([])
+  expect(store.listDraftImageKeys()).toEqual([])
+  expect(store.listDrafts('B')).toEqual([{ id: 'n3', at: 3, kind: 'text', text: 'da Bia' }])
 }

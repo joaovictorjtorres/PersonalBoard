@@ -1,4 +1,4 @@
-import type { ChatEntry, Layer, Role, TableObject, TableSettings, Turns } from '@mesa/shared'
+import type { ChatEntry, DraftEntry, Layer, Role, TableObject, TableSettings, Turns } from '@mesa/shared'
 
 export interface TableMeta {
   id: string
@@ -56,4 +56,15 @@ export interface TableStore {
   /** Padrão (DEFAULT_TURNS) quando nunca foi gravado; sempre devolve uma cópia. */
   getTurns(): Turns
   putTurns(turns: Turns): void
+  /** Rascunho do membro, em ordem de criação. */
+  listDrafts(clientId: string): DraftEntry[]
+  getDraft(clientId: string, id: string): DraftEntry | null
+  /** Cria ou substitui pelo id (substituir mantém a posição). */
+  putDraft(clientId: string, entry: DraftEntry): void
+  /** Só apaga se a nota for desse membro. */
+  deleteDraft(clientId: string, id: string): void
+  countDrafts(clientId: string): number
+  deleteDraftsOf(clientId: string): void
+  /** Chaves das imagens de todos os rascunhos (limpeza de arquivos ao apagar a mesa). */
+  listDraftImageKeys(): string[]
 }

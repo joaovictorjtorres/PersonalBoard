@@ -4,6 +4,7 @@ import {
   parseSettings,
   parseTurns,
   type ChatEntry,
+  type DraftEntry,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -24,6 +25,8 @@ export class SqlStore implements TableStore {
     sql.exec('CREATE TABLE IF NOT EXISTS chat (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS player_key (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL)')
+    sql.exec('CREATE INDEX IF NOT EXISTS drafts_client ON drafts (client_id, seq)')
   }
 
   getMeta(): TableMeta | null {
@@ -167,5 +170,49 @@ export class SqlStore implements TableStore {
 
   putTurns(turns: Turns): void {
     this.sql.exec('INSERT OR REPLACE INTO turns (id, data) VALUES (1, ?)', JSON.stringify(turns))
+  }
+
+  listDrafts(clientId: string): DraftEntry[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM drafts WHERE client_id = ? ORDER BY seq', clientId)
+      .toArray()
+      .map((r) => JSON.parse(r.data) as DraftEntry)
+  }
+
+  getDraft(clientId: string, id: string): DraftEntry | null {
+    const row = this.sql.exec<{ data: string }>('SELECT data FROM drafts WHERE id = ? AND client_id = ?', id, clientId).toArray()[0]
+    return row ? (JSON.parse(row.data) as DraftEntry) : null
+  }
+
+  putDraft(clientId: string, entry: DraftEntry): void {
+    const data = JSON.stringify(entry)
+    const updated = this.sql.exec('UPDATE drafts SET data = ? WHERE id = ? AND client_id = ?', data, entry.id, clientId).rowsWritten
+    if (updated > 0) return
+    this.sql.exec(
+      'INSERT INTO drafts (id, client_id, seq, data) VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM drafts), ?)',
+      entry.id,
+      clientId,
+      data,
+    )
+  }
+
+  deleteDraft(clientId: string, id: string): void {
+    this.sql.exec('DELETE FROM drafts WHERE id = ? AND client_id = ?', id, clientId)
+  }
+
+  countDrafts(clientId: string): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM drafts WHERE client_id = ?', clientId).one().n
+  }
+
+  deleteDraftsOf(clientId: string): void {
+    this.sql.exec('DELETE FROM drafts WHERE client_id = ?', clientId)
+  }
+
+  listDraftImageKeys(): string[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM drafts')
+      .toArray()
+      .map((r) => JSON.parse(r.data) as DraftEntry)
+      .flatMap((d) => (d.kind === 'image' ? [d.assetKey] : []))
   }
 }

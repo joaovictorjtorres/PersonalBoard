@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   defaultTurns,
   type ChatEntry,
+  type DraftEntry,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -23,6 +24,8 @@ export class MemoryStore implements TableStore {
   private chat: ChatEntry[] = []
   private turns: Turns = defaultTurns()
   private playerKeyHash: string | null = null
+  /** clientId → notas em ordem de criação. */
+  private drafts = new Map<string, DraftEntry[]>()
 
   getMeta() { return this.meta }
 
@@ -83,6 +86,20 @@ export class MemoryStore implements TableStore {
   putSettings(settings: TableSettings) { this.settings = structuredClone(settings) }
   appendChat(entry: ChatEntry) { this.chat = [...this.chat, entry].slice(-CHAT_HISTORY_LIMIT) }
   listChat() { return [...this.chat] }
+  listDrafts(clientId: string) { return [...(this.drafts.get(clientId) ?? [])] }
+  getDraft(clientId: string, id: string) { return this.drafts.get(clientId)?.find((d) => d.id === id) ?? null }
+  putDraft(clientId: string, entry: DraftEntry) {
+    const list = this.drafts.get(clientId) ?? []
+    const i = list.findIndex((d) => d.id === entry.id)
+    this.drafts.set(clientId, i >= 0 ? list.map((d, j) => (j === i ? entry : d)) : [...list, entry])
+  }
+  deleteDraft(clientId: string, id: string) {
+    const list = this.drafts.get(clientId)
+    if (list) this.drafts.set(clientId, list.filter((d) => d.id !== id))
+  }
+  countDrafts(clientId: string) { return this.drafts.get(clientId)?.length ?? 0 }
+  deleteDraftsOf(clientId: string) { this.drafts.delete(clientId) }
+  listDraftImageKeys() { return [...this.drafts.values()].flat().flatMap((d) => (d.kind === 'image' ? [d.assetKey] : [])) }
 
   getTurns() { return structuredClone(this.turns) }
   putTurns(turns: Turns) { this.turns = structuredClone(turns) }
