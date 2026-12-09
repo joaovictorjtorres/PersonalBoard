@@ -20,6 +20,7 @@ import {
   presetAllowed,
   readDraftReqId,
   type DraftMessage,
+  type TokenMessage,
   type DraftRejectReason,
 } from '@mesa/shared'
 import { TableEngine, type ChatBody, type LayerChange, type OpEffect } from './engine/engine'
@@ -132,6 +133,7 @@ export class TableDO extends DurableObject<Env> {
     for (const o of this.store.listObjects()) if (o.type === 'image') keys.add(o.assetKey)
     for (const e of this.store.listChat()) if (e.kind === 'image') keys.add(e.assetKey)
     for (const k of this.store.listDraftImageKeys()) keys.add(k)
+    for (const k of this.store.listTokenImageKeys()) keys.add(k)
     return [...keys]
   }
 
@@ -190,6 +192,11 @@ export class TableDO extends DurableObject<Env> {
       case 'draftEdit':
       case 'draftDelete':
         return this.onDraft(ws, att, msg)
+      case 'tokenAdd':
+      case 'tokenVariantAdd':
+      case 'tokenVariantDelete':
+      case 'tokenDelete':
+        return this.onToken(ws, att, msg)
     }
   }
 
@@ -456,6 +463,33 @@ export class TableDO extends DurableObject<Env> {
     if (!res.ok) return fail(res.reason)
     this.send(ws, { t: 'draftAck', reqId: msg.reqId })
     toOwner({ t: 'draft', entry: res.entry })
+  }
+
+  /** Biblioteca de tokens: como o rascunho; tokens do dono já no mapa mudam para todos (lote). */
+  private onToken(ws: WebSocket, att: Attachment, msg: TokenMessage): void {
+    const fail = (reason: DraftRejectReason) => this.send(ws, { t: 'draftReject', reqId: msg.reqId, reason })
+    if (!this.chatLimiter.allow(att.clientId)) return fail('rate_limited')
+    const toOwner = (out: ServerMessage) => this.broadcast(null, (other) => (other.clientId === att.clientId ? out : null))
+    if (msg.t === 'tokenDelete') {
+      const res = this.engine.tokenDelete(att.clientId, msg.tokenId)
+      if (!res.ok) return fail(res.reason)
+      this.send(ws, { t: 'draftAck', reqId: msg.reqId })
+      return toOwner({ t: 'tokenRemoved', id: msg.tokenId })
+    }
+    const res =
+      msg.t === 'tokenAdd'
+        ? this.engine.tokenAdd(att.clientId, msg.assetKey, msg.frame)
+        : msg.t === 'tokenVariantAdd'
+          ? this.engine.tokenVariantAdd(att.clientId, msg.tokenId, msg.assetKey)
+          : this.engine.tokenVariantDelete(att.clientId, msg.tokenId, msg.variantId)
+    if (!res.ok) return fail(res.reason)
+    this.send(ws, { t: 'draftAck', reqId: msg.reqId })
+    toOwner({ t: 'token', entry: res.entry })
+    if (res.changes.length === 0) return
+    this.broadcast(null, (other) => {
+      const ops = res.changes.flatMap((c) => this.visibleChange(other, c.before, c.after) ?? [])
+      return ops.length > 0 ? { t: 'batch', ops, by: att.clientId } : null
+    })
   }
 
   private onPresence(att: Attachment, msg: Msg<'presence'>): void {

@@ -30,6 +30,10 @@ import {
   type DraftEntry,
   type DraftRejectReason,
   DRAFT_LIMIT,
+  TOKEN_LIMIT,
+  TOKEN_VARIANT_LIMIT,
+  type TokenEntry,
+  type TokenFrame,
   type ClearObjectsOp,
   type Control,
   type KnownPlayer,
@@ -91,6 +95,8 @@ export type OpResult =
 export type NicknameMatch = { kind: 'none' } | { kind: 'taken' } | { kind: 'adopt'; clientId: string }
 
 export type DraftResult = { ok: true; entry: DraftEntry } | { ok: false; reason: DraftRejectReason }
+export type PlacedTokenChange = { before: TableObject; after: TableObject }
+export type TokenResult = { ok: true; entry: TokenEntry; changes: PlacedTokenChange[] } | { ok: false; reason: DraftRejectReason }
 
 /** Conteúdo de uma entrada do chat antes de o servidor dar id, hora e (na rolagem) o resultado. */
 export type ChatBody =
@@ -251,6 +257,7 @@ export class TableEngine {
       chat: this.store.listChat().filter((e) => this.canSeeChat(viewerId, role, e)),
       turns: this.store.getTurns(),
       drafts: viewerId ? this.store.listDrafts(viewerId) : [],
+      tokens: viewerId ? this.store.listTokens(viewerId) : [],
     }
   }
 
@@ -329,6 +336,8 @@ export class TableEngine {
     // Mudar controle ou camada é só do mestre — mesmo que o valor seja o atual.
     if ((patch.control !== undefined || patch.layerId !== undefined) && role !== 'gm') return reject('forbidden', before)
     if (patch.layerId !== undefined && !this.canEditLayer(role, patch.layerId)) return reject('forbidden', before)
+    // Trocar a imagem só vale para token e só entre as variações dele.
+    if (patch.assetKey !== undefined && (before.type !== 'image' || !before.token?.variants.includes(patch.assetKey))) return reject('forbidden', before)
     const grid = this.store.getSettings().grid
     const snap = before.type === 'image' && grid.snap && touchesGeometry(patch)
     const parsed = TableObjectSchema.safeParse({
@@ -461,6 +470,7 @@ export class TableEngine {
     if (member.role === 'gm') return reject('forbidden', null)
     this.store.deleteMember(clientId)
     this.store.deleteDraftsOf(clientId)
+    this.store.deleteTokensOf(clientId)
     const effects: OpEffect[] = [{ kind: 'memberRemoved', clientId }]
     const ownLocks = this.releaseAll(clientId)
     const removed: TableObject[] = []
@@ -570,6 +580,57 @@ export class TableEngine {
     if (!this.store.getDraft(clientId, id)) return { ok: false, reason: 'not_found' }
     this.store.deleteDraft(clientId, id)
     return { ok: true }
+  }
+
+  /** Biblioteca de tokens: token novo do próprio membro (até TOKEN_LIMIT). */
+  tokenAdd(clientId: string, assetKey: string, frame: TokenFrame): TokenResult {
+    if (this.store.countTokens(clientId) >= TOKEN_LIMIT) return { ok: false, reason: 'tokens_full' }
+    const entry: TokenEntry = { id: `k_${crypto.randomUUID()}`, at: this.now(), frame, variants: [{ id: `v_${crypto.randomUUID()}`, assetKey }] }
+    this.store.putToken(clientId, entry)
+    return { ok: true, entry, changes: [] }
+  }
+
+  tokenVariantAdd(clientId: string, tokenId: string, assetKey: string): TokenResult {
+    const current = this.store.getToken(clientId, tokenId)
+    if (!current) return { ok: false, reason: 'not_found' }
+    if (current.variants.length >= TOKEN_VARIANT_LIMIT) return { ok: false, reason: 'variants_full' }
+    const entry: TokenEntry = { ...current, variants: [...current.variants, { id: `v_${crypto.randomUUID()}`, assetKey }] }
+    this.store.putToken(clientId, entry)
+    return { ok: true, entry, changes: this.syncPlacedTokens(clientId, entry) }
+  }
+
+  /** A base (primeira) só sai apagando o token inteiro. */
+  tokenVariantDelete(clientId: string, tokenId: string, variantId: string): TokenResult {
+    const current = this.store.getToken(clientId, tokenId)
+    if (!current || !current.variants.some((v) => v.id === variantId)) return { ok: false, reason: 'not_found' }
+    if (current.variants.length <= 1) return { ok: false, reason: 'last_variant' }
+    const entry: TokenEntry = { ...current, variants: current.variants.filter((v) => v.id !== variantId) }
+    this.store.putToken(clientId, entry)
+    return { ok: true, entry, changes: this.syncPlacedTokens(clientId, entry) }
+  }
+
+  /** Apagar da biblioteca não mexe nos tokens já colocados. */
+  tokenDelete(clientId: string, tokenId: string): { ok: true } | { ok: false; reason: DraftRejectReason } {
+    if (!this.store.getToken(clientId, tokenId)) return { ok: false, reason: 'not_found' }
+    this.store.deleteToken(clientId, tokenId)
+    return { ok: true }
+  }
+
+  /**
+   * Tokens que o dono colocou a partir de `entry` passam a ter as variações dela. Se a imagem atual saiu,
+   * volta para a base. Tokens de outro dono com o mesmo `ref` ficam como estão.
+   */
+  private syncPlacedTokens(clientId: string, entry: TokenEntry): PlacedTokenChange[] {
+    const variants = entry.variants.map((v) => v.assetKey)
+    const changes: PlacedTokenChange[] = []
+    for (const before of this.store.listObjects()) {
+      if (before.type !== 'image' || before.ownerId !== clientId || before.token?.ref !== entry.id) continue
+      const assetKey = variants.includes(before.assetKey) ? before.assetKey : variants[0]!
+      const after: TableObject = { ...before, assetKey, token: { ref: entry.id, variants }, version: before.version + 1, updatedBy: clientId }
+      this.store.putObject(after)
+      changes.push({ before, after })
+    }
+    return changes
   }
 
   /** Só o canal da mesa é guardado; conversas privadas nunca passam por aqui. */

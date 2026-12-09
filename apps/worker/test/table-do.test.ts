@@ -1288,3 +1288,139 @@ describe('TableDO — rascunho', () => {
     expect(await stub.listAssetKeys()).toEqual(['e'.repeat(64)])
   })
 })
+
+describe('TableDO — tokens', () => {
+  const op = (opId: string, o: Op) => ({ t: 'op' as const, opId, op: o })
+  const k1 = '1'.repeat(64)
+  const k2 = '2'.repeat(64)
+  const k3 = '3'.repeat(64)
+  const frame = { color: '#ff0000', width: 6 }
+
+  async function setup() {
+    const { tableId, gmSecret } = await createTable()
+    const gm = await TestClient.connect(tableId)
+    const a = await TestClient.connect(tableId)
+    const b = await TestClient.connect(tableId)
+    await gm.hello('Mestre', { gmSecret })
+    const { clientId: aId, welcome } = await a.hello('Ana')
+    const { clientId: bId } = await b.hello('Bia')
+    const a2 = await TestClient.connect(tableId)
+    await a2.hello('Ana', { clientId: aId, clientSecret: welcome.clientSecret })
+    return { tableId, gm, a, a2, b, aId, bId, aSecret: welcome.clientSecret }
+  }
+
+  async function addToken(c: TestClient, reqId: string, assetKey = k1) {
+    c.send({ t: 'tokenAdd', reqId, assetKey, frame })
+    await c.waitFor('draftAck', (m) => m.reqId === reqId)
+    return (await c.waitFor('token', (m) => m.entry.variants[0]?.assetKey === assetKey)).entry
+  }
+
+  it('biblioteca: ack e token só para as abas do dono; welcome traz só a própria', async () => {
+    const { tableId, gm, a, a2, b, aId, aSecret } = await setup()
+    const entry = await addToken(a, 'r1')
+    expect(entry).toMatchObject({ frame, variants: [{ assetKey: k1 }] })
+    expect((await a2.waitFor('token')).entry).toEqual(entry)
+    await gm.expectNone('token')
+    await b.expectNone('token')
+    await addToken(b, 'rb', k2)
+    const a3 = await TestClient.connect(tableId)
+    const { welcome } = await a3.hello('Ana', { clientId: aId, clientSecret: aSecret })
+    expect(welcome.snapshot.tokens).toEqual([entry])
+  })
+
+  it('variações: adicionar, limite de 10, não apaga a última, apagar o token', async () => {
+    const { tableId, a, a2, aId } = await setup()
+    const t = await addToken(a, 'r1')
+    a.send({ t: 'tokenVariantAdd', reqId: 'v1', tokenId: t.id, assetKey: k2 })
+    const withTwo = (await a2.waitFor('token', (m) => m.entry.variants.length === 2)).entry
+    expect(withTwo.variants.map((v) => v.assetKey)).toEqual([k1, k2])
+    await runInDurableObject(env.TABLES.get(env.TABLES.idFromName(tableId)), (_i, state) => {
+      const store = new SqlStore(state.storage.sql)
+      const full = store.getToken(aId, t.id)!
+      store.putToken(aId, { ...full, variants: [...full.variants, ...Array.from({ length: 8 }, (_, i) => ({ id: `vx${i}`, assetKey: k3 }))] })
+    })
+    a.send({ t: 'tokenVariantAdd', reqId: 'v11', tokenId: t.id, assetKey: k3 })
+    expect(await a.waitFor('draftReject', (m) => m.reqId === 'v11')).toMatchObject({ reason: 'variants_full' })
+
+    await new Promise((r) => setTimeout(r, 1100)) // limite de taxa (5/s) do rascunho
+    const t2 = await addToken(a, 'r2', k2)
+    a.send({ t: 'tokenVariantDelete', reqId: 'd1', tokenId: t2.id, variantId: t2.variants[0]!.id })
+    expect(await a.waitFor('draftReject', (m) => m.reqId === 'd1')).toMatchObject({ reason: 'last_variant' })
+    a.send({ t: 'tokenDelete', reqId: 'd2', tokenId: t2.id })
+    await a.waitFor('draftAck', (m) => m.reqId === 'd2')
+    expect(await a2.waitFor('tokenRemoved')).toEqual({ t: 'tokenRemoved', id: t2.id })
+    a.send({ t: 'tokenDelete', reqId: 'd3', tokenId: 'nao_existe' })
+    expect(await a.waitFor('draftReject', (m) => m.reqId === 'd3')).toMatchObject({ reason: 'not_found' })
+  })
+
+  it('outro membro não mexe na biblioteca alheia', async () => {
+    const { a, b } = await setup()
+    const t = await addToken(a, 'r1')
+    b.send({ t: 'tokenVariantAdd', reqId: 'x1', tokenId: t.id, assetKey: k2 })
+    expect(await b.waitFor('draftReject', (m) => m.reqId === 'x1')).toMatchObject({ reason: 'not_found' })
+    b.send({ t: 'tokenDelete', reqId: 'x2', tokenId: t.id })
+    expect(await b.waitFor('draftReject', (m) => m.reqId === 'x2')).toMatchObject({ reason: 'not_found' })
+  })
+
+  it('trocar variação no mapa: só entre as variações do token; todos veem', async () => {
+    const { gm, a, b } = await setup()
+    const placed = tokenObject({ assetKey: k1, token: { ref: 'tk_x', variants: [k1, k2] } } as Partial<NewObject>)
+    a.send(op('c1', { kind: 'create', object: placed }))
+    await a.waitFor('ack', (m) => m.opId === 'c1')
+    a.send(op('u1', { kind: 'update', id: placed.id, patch: { assetKey: k2 } }))
+    await a.waitFor('ack', (m) => m.opId === 'u1')
+    const seen = await b.waitFor('op', (m) => m.op.kind === 'upsert' && m.op.object.id === placed.id && m.op.object.type === 'image' && m.op.object.assetKey === k2)
+    expect(seen).toBeTruthy()
+    a.send(op('u2', { kind: 'update', id: placed.id, patch: { assetKey: k3 } }))
+    expect(await a.waitFor('reject', (m) => m.opId === 'u2')).toMatchObject({ reason: 'forbidden' })
+
+    const plain = tokenObject({ assetKey: k1 })
+    gm.send(op('c2', { kind: 'create', object: plain }))
+    await gm.waitFor('ack', (m) => m.opId === 'c2')
+    gm.send(op('u3', { kind: 'update', id: plain.id, patch: { assetKey: k2 } }))
+    expect(await gm.waitFor('reject', (m) => m.opId === 'u3')).toMatchObject({ reason: 'forbidden' })
+  })
+
+  it('mudança na biblioteca atualiza os tokens do dono no mapa (não os de outro dono); variação atual apagada volta para a base', async () => {
+    const { gm, a, b } = await setup()
+    const t = await addToken(a, 'r1')
+    const mine = tokenObject({ assetKey: k1, token: { ref: t.id, variants: [k1] } } as Partial<NewObject>)
+    const hers = tokenObject({ assetKey: k1, token: { ref: t.id, variants: [k1] } } as Partial<NewObject>)
+    a.send(op('c1', { kind: 'create', object: mine }))
+    await a.waitFor('ack', (m) => m.opId === 'c1')
+    b.send(op('c2', { kind: 'create', object: hers }))
+    await b.waitFor('ack', (m) => m.opId === 'c2')
+
+    a.send({ t: 'tokenVariantAdd', reqId: 'v1', tokenId: t.id, assetKey: k2 })
+    const withTwo = (await a.waitFor('token', (m) => m.entry.variants.length === 2)).entry
+    const batch = await gm.waitFor('batch', (m) => m.ops.some((o) => o.kind === 'upsert' && o.object.id === mine.id))
+    const up = batch.ops.find((o) => o.kind === 'upsert' && o.object.id === mine.id)
+    expect(up?.kind === 'upsert' && up.object.type === 'image' && up.object.token?.variants).toEqual([k1, k2])
+    expect(batch.ops.some((o) => o.kind === 'upsert' && o.object.id === hers.id)).toBe(false)
+
+    a.send(op('u1', { kind: 'update', id: mine.id, patch: { assetKey: k2 } }))
+    await a.waitFor('ack', (m) => m.opId === 'u1')
+    a.send({ t: 'tokenVariantDelete', reqId: 'd1', tokenId: t.id, variantId: withTwo.variants[1]!.id })
+    const back = await b.waitFor('batch', (m) =>
+      m.ops.some((o) => o.kind === 'upsert' && o.object.id === mine.id && o.object.type === 'image' && o.object.token?.variants.length === 1),
+    )
+    const o = back.ops.find((x) => x.kind === 'upsert' && x.object.id === mine.id)
+    expect(o?.kind === 'upsert' && o.object.type === 'image' && o.object.token?.variants).toEqual([k1])
+    expect(o?.kind === 'upsert' && o.object.type === 'image' && o.object.assetKey).toBe(k1)
+  })
+
+  it('limite de 100 tokens; membro removido perde a biblioteca; imagens entram na lista de arquivos', async () => {
+    const { tableId, gm, a, aId } = await setup()
+    await runInDurableObject(env.TABLES.get(env.TABLES.idFromName(tableId)), (_i, state) => {
+      const store = new SqlStore(state.storage.sql)
+      for (let i = 0; i < 100; i++) store.putToken(aId, { id: `tk${i}`, at: i, frame, variants: [{ id: `v${i}`, assetKey: k1 }] })
+    })
+    a.send({ t: 'tokenAdd', reqId: 'r100', assetKey: k2, frame })
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'r100', reason: 'tokens_full' })
+    const stub = env.TABLES.get(env.TABLES.idFromName(tableId))
+    expect(await stub.listAssetKeys()).toContain(k1)
+    gm.send(op('g1', { kind: 'memberRemove', clientId: aId, deleteItems: false }))
+    await gm.waitFor('ack', (m) => m.opId === 'g1')
+    expect(await stub.listAssetKeys()).not.toContain(k1)
+  })
+})
