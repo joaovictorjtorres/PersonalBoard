@@ -1328,7 +1328,7 @@ describe('TableDO — tokens', () => {
     expect(welcome.snapshot.tokens).toEqual([entry])
   })
 
-  it('variações: adicionar, limite de 10, não apaga a última, apagar o token', async () => {
+  it('variações: adicionar, limite de 9, não apaga a última, apagar o token', async () => {
     const { tableId, a, a2, aId } = await setup()
     const t = await addToken(a, 'r1')
     a.send({ t: 'tokenVariantAdd', reqId: 'v1', tokenId: t.id, assetKey: k2 })
@@ -1337,7 +1337,7 @@ describe('TableDO — tokens', () => {
     await runInDurableObject(env.TABLES.get(env.TABLES.idFromName(tableId)), (_i, state) => {
       const store = new SqlStore(state.storage.sql)
       const full = store.getToken(aId, t.id)!
-      store.putToken(aId, { ...full, variants: [...full.variants, ...Array.from({ length: 8 }, (_, i) => ({ id: `vx${i}`, assetKey: k3 }))] })
+      store.putToken(aId, { ...full, variants: [...full.variants, ...Array.from({ length: 7 }, (_, i) => ({ id: `vx${i}`, assetKey: k3 }))] })
     })
     a.send({ t: 'tokenVariantAdd', reqId: 'v11', tokenId: t.id, assetKey: '4'.repeat(64) })
     expect(await a.waitFor('draftReject', (m) => m.reqId === 'v11')).toMatchObject({ reason: 'variants_full' })

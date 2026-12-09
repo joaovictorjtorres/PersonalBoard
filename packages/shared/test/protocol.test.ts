@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readDraftReqId, readOpId, DRAFT_LIMIT, NewObjectSchema, TOKEN_LIMIT, TOKEN_VARIANT_LIMIT } from '../src'
+import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readDraftReqId, readOpId, DRAFT_LIMIT, NewObjectSchema, TOKEN_LIMIT, TOKEN_VARIANT_LIMIT, TOKEN_VARIANT_STORED_MAX } from '../src'
 
 const uuid = '3f1c2b9e-8a4d-4c1e-9b7a-2d5e6f708192'
 const image = {
@@ -342,6 +342,13 @@ describe('tokens', () => {
     expect(NewObjectSchema.safeParse({ ...img, assetKey: k1 }).success).toBe(true)
   })
 
+  it('objeto do mapa: token antigo com 10 imagens ainda é válido, 11 não', () => {
+    const server = { ownerId: 'c', version: 1, updatedBy: 'c', control: { mode: 'list', clientIds: ['c'] } }
+    const withVariants = (n: number) => ({ ...img, ...server, assetKey: k1, token: { ref: 'tk1', variants: Array(n).fill(k1) } })
+    expect(TableObjectSchema.safeParse(withVariants(10)).success).toBe(true)
+    expect(TableObjectSchema.safeParse(withVariants(11)).success).toBe(false)
+  })
+
   it('patch aceita assetKey', () => {
     expect(ObjectPatchSchema.safeParse({ assetKey: k2 }).success).toBe(true)
     expect(ObjectPatchSchema.safeParse({ assetKey: 'x' }).success).toBe(false)
@@ -355,6 +362,6 @@ describe('tokens', () => {
     expect(ok({ t: 'tokenVariantDelete', reqId: 'r', tokenId: 'tk1', variantId: 'v1' })).toBe(true)
     expect(ok({ t: 'tokenDelete', reqId: 'r', tokenId: 'tk1' })).toBe(true)
     expect(readDraftReqId({ t: 'tokenDelete', reqId: 'r9' })).toBe('r9')
-    expect([TOKEN_LIMIT, TOKEN_VARIANT_LIMIT]).toEqual([100, 10])
+    expect([TOKEN_LIMIT, TOKEN_VARIANT_LIMIT, TOKEN_VARIANT_STORED_MAX]).toEqual([100, 9, 10])
   })
 })

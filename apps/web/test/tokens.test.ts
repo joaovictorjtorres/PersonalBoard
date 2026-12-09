@@ -79,7 +79,7 @@ describe('tokens no estado', () => {
     const text = (reason: 'tokens_full' | 'variants_full' | 'invalid', reqId = 'k_1') =>
       reduceServer(s, { t: 'draftReject', reqId, reason }, 0).toasts.at(-1)?.text
     expect(text('tokens_full')).toBe('Limite de 100 tokens')
-    expect(text('variants_full')).toBe('Limite de 10 variações')
+    expect(text('variants_full')).toBe('Limite de 9 variações')
     expect(text('invalid')).toBe('Não foi possível salvar o token')
     expect(text('invalid', 'd_1')).toBe('Não foi possível salvar a nota')
   })

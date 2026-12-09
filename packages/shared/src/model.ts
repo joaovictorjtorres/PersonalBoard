@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MAX_CONTROL_IDS, MAX_SEGMENTS, MAX_SEGMENT_NUMBERS, SHAPE_STROKE_MAX, TITLE_MAX, TOKEN_VARIANT_LIMIT } from './constants'
+import { MAX_CONTROL_IDS, MAX_SEGMENTS, MAX_SEGMENT_NUMBERS, SHAPE_STROKE_MAX, TITLE_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
 
 export const IdSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/)
 
@@ -76,7 +76,7 @@ const imageFields = {
   assetKey: z.string().regex(/^[a-f0-9]{64}$/),
   /** Token da biblioteca de alguém: `ref` = id na biblioteca; `variants` = imagens entre as quais dá para trocar. */
   token: z
-    .strictObject({ ref: IdSchema, variants: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(TOKEN_VARIANT_LIMIT) })
+    .strictObject({ ref: IdSchema, variants: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(TOKEN_VARIANT_STORED_MAX) })
     .optional(),
 }
 
