@@ -28,3 +28,8 @@ Cada pessoa precisa de um lugar só seu para anotar texto e guardar imagens dura
 
 ## Deixado para quem constrói
 Nomes das mensagens, ícones, textos de aviso.
+
+## Risco aceito (decisão de 2026-12-09)
+Quem entra pelo link de jogador com o apelido de alguém que está offline assume essa identidade (modelo atual
+de identidade, necessário porque o endereço do túnel muda a cada sessão) e passa a ver as notas dela. Mesma
+fraqueza que já existia para tokens. Decisão: aceitar e manter o texto "Só você vê".
