@@ -73,6 +73,7 @@ function ObjectMenuBody({ object, x, y, onClose }: { object: TableObject; x: num
             {object.token.variants.map((key, i) => (
               <button key={key} aria-label={`Variação ${i + 1}`} aria-pressed={object.assetKey === key} onClick={() => actions.setTokenVariant(object.id, key)}>
                 <img src={`/files/${key}`} alt="" className="token-mini" />
+                {i < 9 && <span className="token-variant-key" aria-hidden>{i + 1}</span>}
               </button>
             ))}
           </div>

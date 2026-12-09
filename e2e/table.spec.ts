@@ -2171,6 +2171,15 @@ test('tokens: cria com moldura, arrasta para o mapa, adiciona variação, troca 
   const second = ((await objects(ana)) as any[])[0].token.variants[1]
   await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(second)
 
+  // Teclas: com o token selecionado, 1 volta para a base, 9 (sem imagem) não muda, 2 vai para a segunda.
+  await ana.keyboard.press('Escape')
+  await ana.mouse.click(obj.x + obj.width / 2, obj.y + obj.height / 2)
+  await ana.keyboard.press('1')
+  await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(placed.assetKey)
+  await ana.keyboard.press('9')
+  await ana.keyboard.press('2')
+  await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(second)
+
   // Apagar a variação atual: volta para a base para todos.
   await ana.keyboard.press('Escape')
   await tokens.first().click({ button: 'right' })

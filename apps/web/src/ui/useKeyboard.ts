@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useTableStore } from '../store/context'
+import { variantForKey } from '../lib/tokenKeys'
 
 export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -18,6 +19,14 @@ export function useKeyboard(): void {
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Um token selecionado (não seleção em área): 1 a 9 trocam a imagem.
+      if (!selection && selectedId) {
+        const assetKey = variantForKey(store.getState().objects[selectedId], e.key)
+        if (assetKey) {
+          actions.setTokenVariant(selectedId, assetKey)
+          return
+        }
+      }
       switch (e.key.toLowerCase()) {
         case 'v': actions.setTool('select'); break
         case 'h': actions.setTool('hand'); break
