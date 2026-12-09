@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Dices, ImagePlus, MessageSquare, Trash2 } from 'lucide-react'
+import { Dices, ImagePlus, Trash2 } from 'lucide-react'
 import { CHAT_TEXT_MAX, type ChatEntry, type RollRequest } from '@mesa/shared'
 import { activeTab, privateUnread, type ChatTab } from '../../store/chat'
 import { useTable, useTableActions } from '../../store/context'
 import { MemberMenu } from '../MemberMenu'
 import { memberMenuOptions } from '../memberMenuOptions'
+import { PanelHeader } from '../sidebar/PanelHeader'
+import type { PanelProps } from '../sidebar/panelProps'
 import { ChatEntryView } from './ChatEntryView'
 import { DiceModal } from './DiceModal'
 import { ImageLightbox } from './ImageLightbox'
@@ -13,7 +15,7 @@ import { pickImageFile, isNearBottom, shouldAutoScroll } from './format'
 const EMPTY: ChatEntry[] = []
 const D20: RollRequest = { die: 20, count: 1, bonus: 0, mode: 'normal' }
 
-export function ChatPanel() {
+export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
   const open = useTable((s) => s.chatOpen)
   const view = useTable((s) => s.chatView)
   const peer = useTable((s) => s.chatPeer)
@@ -88,18 +90,7 @@ export function ChatPanel() {
         sendImage(pickImageFile(e.dataTransfer.files))
       }}
     >
-      <header className="chat-header">
-        <button
-          className="icon-button"
-          aria-label={open ? 'Recolher chat' : 'Abrir chat'}
-          aria-expanded={open}
-          title="Chat"
-          onClick={() => actions.setChatOpen(!open)}
-        >
-          <MessageSquare size={16} aria-hidden /> Chat
-          {!open && totalUnread > 0 && <span className="badge">{totalUnread}</span>}
-        </button>
-      </header>
+      <PanelHeader title={title} minimized={minimized} onToggle={onToggle} badge={totalUnread} />
 
       {open && (
         <>

@@ -1954,3 +1954,52 @@ test('arrastar: o sistema cancela o ponteiro no meio do arrasto (caneta): o arra
   await expect.poll(() => ana.evaluate(() => Object.keys((window as any).__mesa.getState().locks).length)).toBe(0)
   await gm.mouse.up()
 })
+
+test('painéis da direita: minimizar, largura e altura ajustáveis, sem sobrepor, lembrados ao recarregar', async ({ browser, page }) => {
+  const { tableId, gmSecret } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const members = gm.locator('.members')
+  const chat = gm.locator('section[aria-label="Chat"]')
+  const layers = layersPanel(gm)
+  const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
+
+  // Minimizar "Na mesa": a lista some e o cabeçalho continua.
+  await gm.getByRole('button', { name: 'Minimizar Na mesa' }).click()
+  await expect(members.locator('li')).toHaveCount(0)
+  await expect(gm.getByRole('button', { name: 'Restaurar Na mesa' })).toBeVisible()
+
+  // Borda esquerda: 100px para a esquerda alarga a coluna.
+  const w0 = (await box(chat)).width
+  const edge = await box(gm.getByRole('separator', { name: 'Largura dos painéis' }))
+  await gm.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await gm.mouse.down()
+  await gm.mouse.move(edge.x + edge.width / 2 - 100, edge.y + edge.height / 2, { steps: 5 })
+  await gm.mouse.up()
+  await expect.poll(async () => Math.round((await box(chat)).width - w0)).toBeGreaterThan(90)
+
+  // Divisor entre Chat e Camadas: 80px para cima aumenta as Camadas.
+  const h0 = (await box(layers)).height
+  const split = await box(gm.getByRole('separator', { name: 'Altura de Chat e Camadas' }))
+  await gm.mouse.move(split.x + split.width / 2, split.y + split.height / 2)
+  await gm.mouse.down()
+  await gm.mouse.move(split.x + split.width / 2, split.y + split.height / 2 - 80, { steps: 5 })
+  await gm.mouse.up()
+  await expect.poll(async () => Math.round((await box(layers)).height - h0)).toBeGreaterThan(60)
+
+  // Nenhum painel cruza outro.
+  const [m, c, l] = [await box(members), await box(chat), await box(layers)]
+  expect(m.y + m.height).toBeLessThanOrEqual(c.y + 1)
+  expect(c.y + c.height).toBeLessThanOrEqual(l.y + 1)
+
+  // Recarregar mantém largura e minimizado.
+  const w1 = (await box(chat)).width
+  await gm.reload()
+  await expect(gm.getByRole('button', { name: 'Restaurar Na mesa' })).toBeVisible()
+  await expect.poll(async () => Math.round((await box(chat)).width)).toBe(Math.round(w1))
+
+  // Minimizar o chat e as camadas: só cabeçalhos, sem sobrepor.
+  await gm.getByRole('button', { name: 'Minimizar Chat' }).click()
+  await gm.getByRole('button', { name: 'Minimizar Camadas' }).click()
+  await expect(gm.getByLabel('Mensagem', { exact: true })).toHaveCount(0)
+  await expect(layers.locator('li')).toHaveCount(0)
+})

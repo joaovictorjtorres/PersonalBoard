@@ -4,8 +4,10 @@ import { useTable, useTableActions } from '../store/context'
 import { MemberMenu } from './MemberMenu'
 import { memberMenuOptions } from './memberMenuOptions'
 import { confirmRemoveMember } from './removeMember'
+import { PanelHeader } from './sidebar/PanelHeader'
+import type { PanelProps } from './sidebar/panelProps'
 
-export function MembersPanel() {
+export function MembersPanel({ title, minimized, onToggle }: PanelProps) {
   const members = useTable((s) => s.members)
   const selfId = useTable((s) => s.self?.clientId)
   const isGm = useTable((s) => s.self?.role === 'gm')
@@ -20,7 +22,8 @@ export function MembersPanel() {
 
   return (
     <div className="panel members">
-      <strong>Na mesa</strong>
+      <PanelHeader title={title} minimized={minimized} onToggle={onToggle} />
+      {!minimized && (
       <ul>
         {list.map((m) => {
           const options = memberMenuOptions(m.clientId, selfId, isGm, m.role)
@@ -59,6 +62,7 @@ export function MembersPanel() {
           )
         })}
       </ul>
+      )}
       {menu && menuMember && (
         <MemberMenu key={menu.clientId} member={menuMember} x={menu.x} y={menu.y} onClose={closeMenu} />
       )}

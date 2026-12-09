@@ -3,8 +3,10 @@ import { Eye, EyeOff, Lock, LockOpen, Plus } from 'lucide-react'
 import { GM_LAYER_ID } from '@mesa/shared'
 import { useTable, useTableActions } from '../store/context'
 import { LayerMenu } from './LayerMenu'
+import { PanelHeader } from './sidebar/PanelHeader'
+import type { PanelProps } from './sidebar/panelProps'
 
-export function LayersPanel() {
+export function LayersPanel({ title, minimized, onToggle }: PanelProps) {
   const layers = useTable((s) => s.layers)
   const activeLayerId = useTable((s) => s.activeLayerId)
   const isGm = useTable((s) => s.self?.role === 'gm')
@@ -16,14 +18,14 @@ export function LayersPanel() {
 
   return (
     <section className="panel layers" aria-label="Camadas">
-      <header>
-        <strong>Camadas</strong>
+      <PanelHeader title={title} minimized={minimized} onToggle={onToggle}>
         {isGm && (
           <button className="icon-button" aria-label="Nova camada" title="Nova camada" onClick={() => actions.createLayer()}>
             <Plus size={16} aria-hidden />
           </button>
         )}
-      </header>
+      </PanelHeader>
+      {!minimized && (
       <ul>
         {rows.map((layer) => {
           const active = layer.id === activeLayerId
@@ -80,6 +82,7 @@ export function LayersPanel() {
           )
         })}
       </ul>
+      )}
       {menu && <LayerMenu layerId={menu.layerId} x={menu.x} y={menu.y} onClose={closeMenu} />}
     </section>
   )

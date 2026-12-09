@@ -6,12 +6,10 @@ import { fetchKnownPlayers } from '../lib/api'
 import { getNickname, readGmSecret, readPlayerKey, setNickname } from '../lib/identity'
 import { TableStoreContext, useTable, useTableActions } from '../store/context'
 import { createTableStore } from '../store/tableStore'
-import { ChatPanel } from './chat/ChatPanel'
+import { RightColumn } from './sidebar/RightColumn'
 import { ConnectionBanner } from './ConnectionBanner'
 import { DebugPanel } from './DebugPanel'
-import { LayersPanel } from './LayersPanel'
 import { ObjectContextMenu } from './ObjectContextMenu'
-import { MembersPanel } from './MembersPanel'
 import { NICKNAME_TAKEN, NicknameModal } from './NicknameModal'
 import { SelectionContextMenu } from './SelectionContextMenu'
 import { Toasts } from './Toasts'
@@ -67,7 +65,7 @@ export function TablePage({ tableId }: { tableId: string }) {
       {expired ? (
         <ExpiredNotice />
       ) : nickname ? (
-        <TableView />
+        <TableView tableId={tableId} />
       ) : (
         <NicknameModal
           knownPlayers={known}
@@ -83,7 +81,7 @@ export function TablePage({ tableId }: { tableId: string }) {
   )
 }
 
-function TableView() {
+function TableView({ tableId }: { tableId: string }) {
   const fatal = useTable((s) => s.fatal)
   const name = useTable((s) => s.meta?.name)
   const actions = useTableActions()
@@ -114,11 +112,7 @@ function TableView() {
         <strong>{name ?? '…'}</strong>
       </div>
       <TurnsWindow />
-      <div className="right-column">
-        <MembersPanel />
-        <ChatPanel />
-        <LayersPanel />
-      </div>
+      <RightColumn tableId={tableId} />
       <ObjectContextMenu />
       <SelectionContextMenu />
       <ConnectionBanner />
