@@ -26,6 +26,10 @@ import {
   uniformInt,
   type BatchOp,
   type ChatEntry,
+  type DraftBody,
+  type DraftEntry,
+  type DraftRejectReason,
+  DRAFT_LIMIT,
   type ClearObjectsOp,
   type Control,
   type KnownPlayer,
@@ -85,6 +89,8 @@ export type OpResult =
 
 /** Resultado do apelido de quem entra com clientId desconhecido. */
 export type NicknameMatch = { kind: 'none' } | { kind: 'taken' } | { kind: 'adopt'; clientId: string }
+
+export type DraftResult = { ok: true; entry: DraftEntry } | { ok: false; reason: DraftRejectReason }
 
 /** Conteúdo de uma entrada do chat antes de o servidor dar id, hora e (na rolagem) o resultado. */
 export type ChatBody =
@@ -244,6 +250,7 @@ export class TableEngine {
       settings: this.store.getSettings(),
       chat: this.store.listChat().filter((e) => this.canSeeChat(viewerId, role, e)),
       turns: this.store.getTurns(),
+      drafts: viewerId ? this.store.listDrafts(viewerId) : [],
     }
   }
 
@@ -453,6 +460,7 @@ export class TableEngine {
     if (!member) return reject('not_found', null)
     if (member.role === 'gm') return reject('forbidden', null)
     this.store.deleteMember(clientId)
+    this.store.deleteDraftsOf(clientId)
     const effects: OpEffect[] = [{ kind: 'memberRemoved', clientId }]
     const ownLocks = this.releaseAll(clientId)
     const removed: TableObject[] = []
@@ -538,6 +546,30 @@ export class TableEngine {
         return { ...base, kind: 'roll', request: parsed.data, result: rollDice(parsed.data, this.rng, body.preset), secret: body.secret }
       }
     }
+  }
+
+  /** Rascunho: nota nova do próprio membro (até DRAFT_LIMIT). */
+  draftAdd(clientId: string, body: DraftBody): DraftResult {
+    if (this.store.countDrafts(clientId) >= DRAFT_LIMIT) return { ok: false, reason: 'full' }
+    const entry: DraftEntry = { id: `n_${crypto.randomUUID()}`, at: this.now(), ...body }
+    this.store.putDraft(clientId, entry)
+    return { ok: true, entry }
+  }
+
+  /** Só nota de texto do próprio membro; mantém `at` e marca `editedAt`. */
+  draftEdit(clientId: string, id: string, text: string): DraftResult {
+    const current = this.store.getDraft(clientId, id)
+    if (!current) return { ok: false, reason: 'not_found' }
+    if (current.kind !== 'text') return { ok: false, reason: 'invalid' }
+    const entry: DraftEntry = { ...current, text, editedAt: this.now() }
+    this.store.putDraft(clientId, entry)
+    return { ok: true, entry }
+  }
+
+  draftDelete(clientId: string, id: string): { ok: true } | { ok: false; reason: DraftRejectReason } {
+    if (!this.store.getDraft(clientId, id)) return { ok: false, reason: 'not_found' }
+    this.store.deleteDraft(clientId, id)
+    return { ok: true }
   }
 
   /** Só o canal da mesa é guardado; conversas privadas nunca passam por aqui. */

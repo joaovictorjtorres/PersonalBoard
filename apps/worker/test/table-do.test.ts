@@ -1190,3 +1190,101 @@ describe('TableDO — chave de jogador', () => {
     expect(await res.json()).toEqual({ players: [] })
   })
 })
+
+describe('TableDO — rascunho', () => {
+  const op = (opId: string, o: Op) => ({ t: 'op' as const, opId, op: o })
+  const key = 'd'.repeat(64)
+
+  async function setup() {
+    const { tableId, gmSecret } = await createTable()
+    const gm = await TestClient.connect(tableId)
+    const a = await TestClient.connect(tableId)
+    const b = await TestClient.connect(tableId)
+    await gm.hello('Mestre', { gmSecret })
+    const { clientId: aId, welcome } = await a.hello('Ana')
+    await b.hello('Bia')
+    const a2 = await TestClient.connect(tableId)
+    await a2.hello('Ana', { clientId: aId, clientSecret: welcome.clientSecret })
+    return { tableId, gmSecret, gm, a, a2, b, aId, aSecret: welcome.clientSecret }
+  }
+
+  it('nota nova: ack ao autor e a nota para todas as abas do dono; ninguém mais recebe', async () => {
+    const { gm, a, a2, b } = await setup()
+    a.send({ t: 'draftAdd', reqId: 'r1', body: { kind: 'text', text: 'lembrar da porta' } })
+    expect(await a.waitFor('draftAck')).toEqual({ t: 'draftAck', reqId: 'r1' })
+    const { entry } = await a.waitFor('draft')
+    expect(entry).toMatchObject({ kind: 'text', text: 'lembrar da porta' })
+    expect(typeof entry.id).toBe('string')
+    expect((await a2.waitFor('draft')).entry).toEqual(entry)
+    await gm.expectNone('draft')
+    await b.expectNone('draft')
+  })
+
+  it('editar (só texto) e apagar chegam às abas do dono; welcome traz só as próprias notas', async () => {
+    const { tableId, gmSecret, a, a2, b, aId, aSecret } = await setup()
+    a.send({ t: 'draftAdd', reqId: 'r1', body: { kind: 'text', text: 'um' } })
+    const { entry: n1 } = await a.waitFor('draft')
+    a.send({ t: 'draftAdd', reqId: 'r2', body: { kind: 'image', assetKey: key, width: 3, height: 4 } })
+    const { entry: n2 } = await a.waitFor('draft')
+    b.send({ t: 'draftAdd', reqId: 'r3', body: { kind: 'text', text: 'da Bia' } })
+    await b.waitFor('draft')
+
+    a.send({ t: 'draftEdit', reqId: 'e1', id: n1.id, text: 'um editado' })
+    expect(await a.waitFor('draftAck', (m) => m.reqId === 'e1')).toEqual({ t: 'draftAck', reqId: 'e1' })
+    const edited = (await a2.waitFor('draft', (m) => m.entry.id === n1.id && m.entry.kind === 'text' && m.entry.text === 'um editado')).entry
+    expect(edited.editedAt).toBeGreaterThan(0)
+    expect(edited.at).toBe(n1.at)
+
+    a.send({ t: 'draftEdit', reqId: 'e2', id: n2.id, text: 'imagem não edita' })
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'e2', reason: 'invalid' })
+
+    a.send({ t: 'draftDelete', reqId: 'x1', id: n2.id })
+    expect(await a2.waitFor('draftRemoved')).toEqual({ t: 'draftRemoved', id: n2.id })
+
+    const again = await TestClient.connect(tableId)
+    const { welcome } = await again.hello('Ana', { clientId: aId, clientSecret: aSecret })
+    expect(welcome.snapshot.drafts).toEqual([edited])
+    const gm2 = await TestClient.connect(tableId)
+    expect((await gm2.hello('Mestre 2', { gmSecret })).welcome.snapshot.drafts).toEqual([])
+  })
+
+  it('editar ou apagar nota de outra pessoa: not_found e nada muda', async () => {
+    const { a, b } = await setup()
+    b.send({ t: 'draftAdd', reqId: 'r1', body: { kind: 'text', text: 'da Bia' } })
+    const { entry } = await b.waitFor('draft')
+    a.send({ t: 'draftEdit', reqId: 'e1', id: entry.id, text: 'invadi' })
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'e1', reason: 'not_found' })
+    a.send({ t: 'draftDelete', reqId: 'x1', id: entry.id })
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'x1', reason: 'not_found' })
+    await b.expectNone('draftRemoved')
+  })
+
+  it('mensagem malformada com reqId: draftReject invalid', async () => {
+    const { a } = await setup()
+    a.send(JSON.stringify({ t: 'draftAdd', reqId: 'm1', body: { kind: 'text', text: '' } }))
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'm1', reason: 'invalid' })
+  })
+
+  it('limite de 300 notas: a 301ª é recusada com full', async () => {
+    const { tableId, a, aId } = await setup()
+    await runInDurableObject(env.TABLES.get(env.TABLES.idFromName(tableId)), (_i, state) => {
+      const store = new SqlStore(state.storage.sql)
+      for (let i = 0; i < 300; i++) store.putDraft(aId, { id: `n${i}`, at: i, kind: 'text', text: 't' })
+    })
+    a.send({ t: 'draftAdd', reqId: 'r1', body: { kind: 'text', text: 'mais uma' } })
+    expect(await a.waitFor('draftReject')).toEqual({ t: 'draftReject', reqId: 'r1', reason: 'full' })
+  })
+
+  it('membro removido pelo mestre perde as notas; imagens do rascunho entram na lista de arquivos da mesa', async () => {
+    const { tableId, gm, a, b, aId } = await setup()
+    a.send({ t: 'draftAdd', reqId: 'r1', body: { kind: 'image', assetKey: key, width: 3, height: 4 } })
+    await a.waitFor('draft')
+    b.send({ t: 'draftAdd', reqId: 'r2', body: { kind: 'image', assetKey: 'e'.repeat(64), width: 3, height: 4 } })
+    await b.waitFor('draft')
+    const stub = env.TABLES.get(env.TABLES.idFromName(tableId))
+    expect((await stub.listAssetKeys()).sort()).toEqual([key, 'e'.repeat(64)])
+    gm.send(op('g1', { kind: 'memberRemove', clientId: aId, deleteItems: false }))
+    await gm.waitFor('ack', (m) => m.opId === 'g1')
+    expect(await stub.listAssetKeys()).toEqual(['e'.repeat(64)])
+  })
+})

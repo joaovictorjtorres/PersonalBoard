@@ -18,6 +18,9 @@ import {
   type ServerMessage,
   type TableObject,
   presetAllowed,
+  readDraftReqId,
+  type DraftMessage,
+  type DraftRejectReason,
 } from '@mesa/shared'
 import { TableEngine, type ChatBody, type LayerChange, type OpEffect } from './engine/engine'
 import { SqlStore } from './engine/sql-store'
@@ -123,11 +126,12 @@ export class TableDO extends DurableObject<Env> {
     return true
   }
 
-  /** Chaves dos arquivos que a mesa usa: imagens no mapa e no chat da mesa. */
+  /** Chaves dos arquivos que a mesa usa: imagens no mapa, no chat da mesa e nos rascunhos. */
   listAssetKeys(): string[] {
     const keys = new Set<string>()
     for (const o of this.store.listObjects()) if (o.type === 'image') keys.add(o.assetKey)
     for (const e of this.store.listChat()) if (e.kind === 'image') keys.add(e.assetKey)
+    for (const k of this.store.listDraftImageKeys()) keys.add(k)
     return [...keys]
   }
 
@@ -160,8 +164,10 @@ export class TableDO extends DurableObject<Env> {
     if (!parsed.success) {
       const opId = readOpId(json)
       const reqId = readChatReqId(json)
+      const draftReqId = readDraftReqId(json)
       if (opId && att) this.send(ws, { t: 'reject', opId, reason: 'invalid' })
       else if (reqId && att) this.send(ws, { t: 'chatReject', reqId, reason: 'invalid' })
+      else if (draftReqId && att) this.send(ws, { t: 'draftReject', reqId: draftReqId, reason: 'invalid' })
       else console.warn('mensagem inválida', parsed.error.issues[0]?.message)
       return
     }
@@ -180,6 +186,10 @@ export class TableDO extends DurableObject<Env> {
       case 'chatImage':
       case 'roll':
         return this.onChat(ws, att, msg)
+      case 'draftAdd':
+      case 'draftEdit':
+      case 'draftDelete':
+        return this.onDraft(ws, att, msg)
     }
   }
 
@@ -429,6 +439,23 @@ export class TableDO extends DurableObject<Env> {
       if (other.clientId === dm) return { t: 'chat', channel: { dm: att.clientId }, entry }
       return null
     })
+  }
+
+  /** Rascunho: só o dono mexe e só as sessões dele recebem (nem o mestre). */
+  private onDraft(ws: WebSocket, att: Attachment, msg: DraftMessage): void {
+    const fail = (reason: DraftRejectReason) => this.send(ws, { t: 'draftReject', reqId: msg.reqId, reason })
+    if (!this.chatLimiter.allow(att.clientId)) return fail('rate_limited')
+    const toOwner = (out: ServerMessage) => this.broadcast(null, (other) => (other.clientId === att.clientId ? out : null))
+    if (msg.t === 'draftDelete') {
+      const res = this.engine.draftDelete(att.clientId, msg.id)
+      if (!res.ok) return fail(res.reason)
+      this.send(ws, { t: 'draftAck', reqId: msg.reqId })
+      return toOwner({ t: 'draftRemoved', id: msg.id })
+    }
+    const res = msg.t === 'draftAdd' ? this.engine.draftAdd(att.clientId, msg.body) : this.engine.draftEdit(att.clientId, msg.id, msg.text)
+    if (!res.ok) return fail(res.reason)
+    this.send(ws, { t: 'draftAck', reqId: msg.reqId })
+    toOwner({ t: 'draft', entry: res.entry })
   }
 
   private onPresence(att: Attachment, msg: Msg<'presence'>): void {
