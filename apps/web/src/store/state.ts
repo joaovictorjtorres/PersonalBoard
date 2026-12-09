@@ -3,6 +3,7 @@ import {
   defaultTurns,
   type ChatChannel,
   type ChatEntry,
+  type DraftEntry,
   type Layer,
   type Member,
   type ServerErrorReason,
@@ -155,7 +156,11 @@ export interface TableState {
   /** Histórico das conversas privadas abertas, por clientId da outra pessoa (só no cliente). */
   chatDms: Record<string, ChatEntry[]>
   /** Aba do chat: Mesa ou Privado. */
-  chatView: 'table' | 'private'
+  chatView: 'table' | 'private' | 'draft'
+  /** Notas do meu rascunho, em ordem de criação (só minhas; vêm do servidor). */
+  drafts: DraftEntry[]
+  /** Pedidos do rascunho ainda sem draftAck/draftReject. */
+  draftPending: Record<string, true>
   /** Pessoa escolhida em Privado (clientId) ou null. */
   chatPeer: string | null
   /** Não lidas por aba; ausente = 0. */
@@ -224,6 +229,8 @@ export function makeInitialState(): TableState {
     chatTable: [],
     chatDms: {},
     chatView: 'table',
+    drafts: [],
+    draftPending: {},
     chatPeer: null,
     chatUnread: {},
     chatOpen: true,

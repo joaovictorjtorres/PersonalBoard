@@ -4,7 +4,7 @@ import type { TableState } from './state'
 /** 'table' ou o clientId da outra pessoa da conversa privada. */
 export type ChatTab = string
 
-export type ChatView = 'table' | 'private'
+export type ChatView = 'table' | 'private' | 'draft'
 
 export function tabOf(channel: ChatChannel): ChatTab {
   return channel === 'table' ? 'table' : channel.dm

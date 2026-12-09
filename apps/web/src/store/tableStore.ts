@@ -92,6 +92,11 @@ export interface TableActions {
   /** Rola com a última configuração do menu do dado (`diceConfig`). */
   rollWithConfig(): boolean
   setDiceConfig(config: DiceConfig): void
+  /** Rascunho: true = enviado (o campo pode ser limpo). */
+  addDraftText(text: string): boolean
+  addDraftImage(file: Blob): Promise<void>
+  editDraft(id: string, text: string): boolean
+  deleteDraft(id: string): void
   sendChatImage(file: Blob): Promise<void>
   openDm(clientId: string): void
   selectChatView(view: ChatView): void
@@ -191,6 +196,19 @@ export function createTableStore(
       }
       const reqId = `c_${nanoid()}`
       set({ chatPending: { ...s.chatPending, [reqId]: channel } })
+      sync.send(build(reqId))
+      return true
+    }
+
+    // Rascunho: como o chat, sem fila de reenvio; sem conexão avisa e não envia.
+    const sendDraft = (build: (reqId: string) => ClientMessage): boolean => {
+      const s = get()
+      if (s.status !== 'open' || !sync) {
+        set(addToast(s, 'Sem conexão. Aguarde reconectar'))
+        return false
+      }
+      const reqId = `d_${nanoid()}`
+      set({ draftPending: { ...s.draftPending, [reqId]: true } })
       sync.send(build(reqId))
       return true
     }
@@ -445,6 +463,33 @@ export function createTableStore(
       rollWithConfig() {
         const config = get().diceConfig
         return actions.sendRoll(toRollRequest(config), config.secret)
+      },
+      addDraftText(text) {
+        const trimmed = text.trim().slice(0, CHAT_TEXT_MAX)
+        if (!trimmed) return false
+        return sendDraft((reqId) => ({ t: 'draftAdd', reqId, body: { kind: 'text', text: trimmed } }))
+      },
+      async addDraftImage(file) {
+        if (get().status !== 'open' || !sync) {
+          set((s) => addToast(s, 'Sem conexão. Aguarde reconectar'))
+          return
+        }
+        try {
+          const prepared = await prepareChatImage(file)
+          const assetKey = await uploadAsset(tableId, prepared.blob)
+          sendDraft((reqId) => ({ t: 'draftAdd', reqId, body: { kind: 'image', assetKey, width: prepared.width, height: prepared.height } }))
+        } catch (err) {
+          const { text, retry } = uploadErrorText(err)
+          set((s) => addToast(s, text, retry ? { label: 'Tentar novamente', run: () => void actions.addDraftImage(file) } : undefined))
+        }
+      },
+      editDraft(id, text) {
+        const trimmed = text.trim().slice(0, CHAT_TEXT_MAX)
+        if (!trimmed) return false
+        return sendDraft((reqId) => ({ t: 'draftEdit', reqId, id, text: trimmed }))
+      },
+      deleteDraft(id) {
+        sendDraft((reqId) => ({ t: 'draftDelete', reqId, id }))
       },
       setDiceConfig(config) {
         set({ diceConfig: normalizeDiceConfig(config) })

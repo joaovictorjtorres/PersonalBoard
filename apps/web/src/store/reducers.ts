@@ -22,6 +22,8 @@ import {
   type Role,
   type ServerMessage,
   type TableObject,
+  DRAFT_LIMIT,
+  type DraftRejectReason,
 } from '@mesa/shared'
 import type { ConnStatus } from '../sync/SyncClient'
 import { chatRejectText, reduceChatEntry } from './chat'
@@ -532,6 +534,8 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
         chatUnread: omit(s.chatUnread, 'table'),
         // Pedidos sem resposta se perdem na reconexão; abas privadas e o histórico delas ficam.
         chatPending: {},
+        drafts: snap.drafts ?? [],
+        draftPending: {},
         confirmedTurns: snap.turns ?? defaultTurns(),
         activeLayerId,
         selectedId: s.selectedId && objects[s.selectedId] ? s.selectedId : null,
@@ -771,5 +775,26 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
       const channel = s.chatPending[msg.reqId]
       return addToast({ ...s, chatPending: omit(s.chatPending, msg.reqId) }, chatRejectText(msg.reason, channel, s.members))
     }
+
+    case 'draft': {
+      const i = s.drafts.findIndex((d) => d.id === msg.entry.id)
+      const drafts = i >= 0 ? s.drafts.map((d, j) => (j === i ? msg.entry : d)) : [...s.drafts, msg.entry]
+      return { ...s, drafts }
+    }
+
+    case 'draftRemoved':
+      return { ...s, drafts: s.drafts.filter((d) => d.id !== msg.id) }
+
+    case 'draftAck':
+      return { ...s, draftPending: omit(s.draftPending, msg.reqId) }
+
+    case 'draftReject':
+      return addToast({ ...s, draftPending: omit(s.draftPending, msg.reqId) }, draftRejectText(msg.reason))
   }
+}
+
+export function draftRejectText(reason: DraftRejectReason): string {
+  if (reason === 'full') return `Rascunho cheio (${DRAFT_LIMIT} notas). Apague alguma.`
+  if (reason === 'rate_limited') return 'Devagar…'
+  return 'Não foi possível salvar a nota'
 }
