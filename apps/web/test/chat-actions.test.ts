@@ -127,6 +127,31 @@ describe('ações de chat', () => {
     expect(beep).toHaveBeenCalledTimes(1)
   })
 
+  it('configuração do dado fica só na memória da aba (normalizada), sem localStorage', () => {
+    const store = connected()
+    expect(store.getState().diceConfig).toEqual({ die: 20, count: 1, bonus: 0, mode: 'normal', secret: false })
+    store.getState().actions.setDiceConfig({ die: 4, count: 3, bonus: 2, mode: 'advantage', secret: false })
+    expect(store.getState().diceConfig).toEqual({ die: 4, count: 3, bonus: 2, mode: 'normal', secret: false })
+    expect(localStorage.getItem('mesa:dice')).toBeNull()
+  })
+
+  it('rollWithConfig rola com a configuração guardada (secreta só na Mesa)', () => {
+    const store = connected()
+    store.getState().actions.setDiceConfig({ die: 4, count: 1, bonus: 1, mode: 'advantage', secret: true })
+    store.getState().actions.rollWithConfig()
+    expect(chatSent()[0]).toMatchObject({ t: 'roll', channel: 'table', secret: true, request: { die: 4, count: 1, bonus: 1, mode: 'advantage' } })
+    expect(chatSent()[0].preset).toBeUndefined()
+  })
+
+  it('sendRoll com preset envia o campo; sem preset não envia', () => {
+    const store = connected()
+    const d20 = { die: 20, count: 1, bonus: 0, mode: 'normal' } as const
+    store.getState().actions.sendRoll(d20, false, [17])
+    store.getState().actions.sendRoll(d20, false)
+    expect(chatSent()[0].preset).toEqual([17])
+    expect('preset' in chatSent()[1]).toBe(false)
+  })
+
   it('sem conexão: avisa e não envia', async () => {
     const store = createTableStore('T', { createSocket: (url) => new FakeSocket(url) })
     expect(store.getState().actions.sendChatText('oi')).toBe(false)

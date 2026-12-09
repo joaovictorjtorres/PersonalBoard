@@ -17,6 +17,7 @@ import {
 } from '@mesa/shared'
 import type { ConnStatus } from '../sync/SyncClient'
 import type { Selection, SelectShape } from '../selection/model'
+import { DEFAULT_DICE_CONFIG, type DiceConfig } from '../lib/dice-config'
 
 export type Tool = 'select' | 'hand' | 'pencil' | 'ruler' | 'shape'
 export type PenMode = 'draw' | 'erase'
@@ -147,6 +148,8 @@ export interface TableState {
   cameraTarget: { x: number; y: number; seq: number } | null
   shapeKind: ShapeKind
   shapeFill: ShapeFill
+  /** Última configuração do menu do dado; só na memória desta aba (recarregar volta ao padrão). */
+  diceConfig: DiceConfig
   /** Histórico da mesa (até 200), já filtrado pelo servidor. */
   chatTable: ChatEntry[]
   /** Histórico das conversas privadas abertas, por clientId da outra pessoa (só no cliente). */
@@ -217,6 +220,7 @@ export function makeInitialState(): TableState {
     cameraTarget: null,
     shapeKind: 'rect',
     shapeFill: { enabled: false, color: null, opacity: 0.3 },
+    diceConfig: { ...DEFAULT_DICE_CONFIG },
     chatTable: [],
     chatDms: {},
     chatView: 'table',

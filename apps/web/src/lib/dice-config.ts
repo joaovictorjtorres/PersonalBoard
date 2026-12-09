@@ -1,4 +1,4 @@
-import { DICE_MAX_BONUS, DICE_MAX_COUNT, DIE_SIDES, type DieSides, type RollMode, type RollRequest } from '@mesa/shared'
+import { DICE_MAX_BONUS, DICE_MAX_COUNT, DIE_SIDES, formatRollFormula, type DieSides, type RollMode, type RollRequest } from '@mesa/shared'
 
 export interface DiceConfig {
   die: DieSides
@@ -10,7 +10,6 @@ export interface DiceConfig {
 
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-export const DICE_CONFIG_KEY = 'mesa:dice'
 export const DEFAULT_DICE_CONFIG: DiceConfig = { die: 20, count: 1, bonus: 0, mode: 'normal', secret: false }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -27,31 +26,13 @@ export function normalizeDiceConfig(raw: unknown): DiceConfig {
   return { die, count, bonus, mode, secret: r.secret === true }
 }
 
-function defaultStorage(): KeyValueStorage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
-export function loadDiceConfig(storage: KeyValueStorage | null = defaultStorage()): DiceConfig {
-  try {
-    const raw = storage?.getItem(DICE_CONFIG_KEY)
-    return raw ? normalizeDiceConfig(JSON.parse(raw)) : { ...DEFAULT_DICE_CONFIG }
-  } catch {
-    return { ...DEFAULT_DICE_CONFIG }
-  }
-}
-
-export function saveDiceConfig(config: DiceConfig, storage: KeyValueStorage | null = defaultStorage()): void {
-  try {
-    storage?.setItem(DICE_CONFIG_KEY, JSON.stringify(normalizeDiceConfig(config)))
-  } catch {
-    // armazenamento bloqueado: a configuração vale só até fechar o modal
-  }
-}
-
 export function toRollRequest(config: DiceConfig): RollRequest {
   return { die: config.die, count: config.count, bonus: config.bonus, mode: config.mode }
+}
+
+const MODE_SUFFIX: Record<RollMode, string> = { normal: '', advantage: ' com vantagem', disadvantage: ' com desvantagem' }
+
+/** Rótulo do botão do dado: mostra o que o clique vai rolar. */
+export function diceButtonLabel(config: DiceConfig): string {
+  return `Rolar ${formatRollFormula(config)}${MODE_SUFFIX[config.mode]} (botão direito: mais opções)`
 }

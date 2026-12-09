@@ -2003,3 +2003,45 @@ test('painéis da direita: minimizar, largura e altura ajustáveis, sem sobrepor
   await expect(gm.getByLabel('Mensagem', { exact: true })).toHaveCount(0)
   await expect(layers.locator('li')).toHaveCount(0)
 })
+
+test('clique no dado usa a última configuração do menu; recarregar volta ao 1d20', async ({ browser, page }) => {
+  const { tableId, gmSecret, playerKey } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+
+  await ana.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
+  const modal = ana.getByRole('dialog', { name: 'Rolar dados' })
+  await modal.getByRole('button', { name: 'd4', exact: true }).click()
+  await modal.getByLabel('Vantagem', { exact: true }).check()
+  await ana.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+
+  const custom = ana.getByRole('button', { name: 'Rolar 1d4 com vantagem (botão direito: mais opções)' })
+  await custom.click()
+  await expect(chatEntries(gm).last()).toContainText('Ana rolou 1d4')
+
+  await ana.reload()
+  await expect(ana.getByRole('button', { name: DICE_BUTTON })).toBeVisible()
+})
+
+test('menu do dado com campos opcionais', async ({ browser, page }) => {
+  const { tableId, gmSecret, playerKey } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'tstcfyq3rx')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+
+  await gm.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
+  const modal = gm.getByRole('dialog', { name: 'Rolar dados' })
+  await modal.getByLabel('Valor 1').fill('17')
+  await modal.getByRole('button', { name: 'Rolar', exact: true }).click()
+  await expect(chatEntries(ana).last()).toContainText('rolou 1d20: [17]')
+  expect(await chatState(ana)).not.toContain('preset')
+
+  await gm.getByRole('button', { name: DICE_BUTTON }).click()
+  await expect(chatEntries(ana)).toHaveCount(2)
+  const [a, b] = await chatEntries(ana).evaluateAll((els) => els.map((e) => e.innerHTML.replace(/\d+/g, '#')))
+  expect(a).toBe(b)
+
+  await ana.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
+  await expect(ana.getByRole('dialog', { name: 'Rolar dados' })).toBeVisible()
+  await expect(ana.getByLabel('Valor 1')).toHaveCount(0)
+})

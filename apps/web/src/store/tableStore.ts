@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nanoid } from 'nanoid'
-import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollRequest, SettingsPatch, ShapeKind } from '@mesa/shared'
+import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollPreset, RollRequest, SettingsPatch, ShapeKind } from '@mesa/shared'
 import { BATCH_MAX, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
 import { SyncClient, type SyncClientOptions } from '../sync/SyncClient'
 import { throttle, type Throttled } from '../lib/throttle'
@@ -32,6 +32,7 @@ import { reconcileSelection } from '../selection/reconcile'
 import { loadSelectPrefs, saveSelectPrefs } from '../lib/selectPrefs'
 import { topZ } from './zorder'
 import { playDmSound } from '../lib/dmSound'
+import { normalizeDiceConfig, toRollRequest, type DiceConfig } from '../lib/dice-config'
 
 export interface TableActions {
   connect(nickname: string): void
@@ -87,7 +88,10 @@ export interface TableActions {
   ping(p: Point, recenter: boolean): void
   /** true = enviado (o campo pode ser limpo); false = vazio, fórmula inválida ou sem conexão. */
   sendChatText(text: string): boolean
-  sendRoll(request: RollRequest, secret: boolean): boolean
+  sendRoll(request: RollRequest, secret: boolean, preset?: RollPreset): boolean
+  /** Rola com a última configuração do menu do dado (`diceConfig`). */
+  rollWithConfig(): boolean
+  setDiceConfig(config: DiceConfig): void
   sendChatImage(file: Blob): Promise<void>
   openDm(clientId: string): void
   selectChatView(view: ChatView): void
@@ -432,11 +436,18 @@ export function createTableStore(
         if (!channel) return false
         return sendChat(channel, (reqId) => ({ t: 'chatSend', reqId, channel, text: trimmed.slice(0, CHAT_TEXT_MAX) }))
       },
-      sendRoll(request, secret) {
+      sendRoll(request, secret, preset) {
         const channel = activeChannel()
         if (!channel) return false
         // "Só o mestre vê" não existe na conversa privada.
-        return sendChat(channel, (reqId) => ({ t: 'roll', reqId, channel, request, secret: secret && channel === 'table' }))
+        return sendChat(channel, (reqId) => ({ t: 'roll', reqId, channel, request, secret: secret && channel === 'table', ...(preset ? { preset: [...preset] } : {}) }))
+      },
+      rollWithConfig() {
+        const config = get().diceConfig
+        return actions.sendRoll(toRollRequest(config), config.secret)
+      },
+      setDiceConfig(config) {
+        set({ diceConfig: normalizeDiceConfig(config) })
       },
       async sendChatImage(file) {
         // canal capturado antes do upload: trocar de aba durante o envio não muda o destino

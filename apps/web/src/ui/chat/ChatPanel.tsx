@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dices, ImagePlus, Trash2 } from 'lucide-react'
-import { CHAT_TEXT_MAX, type ChatEntry, type RollRequest } from '@mesa/shared'
+import { CHAT_TEXT_MAX, type ChatEntry } from '@mesa/shared'
+import { diceButtonLabel } from '../../lib/dice-config'
 import { activeTab, privateUnread, type ChatTab } from '../../store/chat'
 import { useTable, useTableActions } from '../../store/context'
 import { MemberMenu } from '../MemberMenu'
@@ -13,7 +14,6 @@ import { ImageLightbox } from './ImageLightbox'
 import { pickImageFile, isNearBottom, shouldAutoScroll } from './format'
 
 const EMPTY: ChatEntry[] = []
-const D20: RollRequest = { die: 20, count: 1, bonus: 0, mode: 'normal' }
 
 export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
   const open = useTable((s) => s.chatOpen)
@@ -48,6 +48,7 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
     .sort((a, b) => Number(b.online) - Number(a.online) || a.nickname.localeCompare(b.nickname))
   const peerName = peer ? (members[peer]?.nickname ?? 'Conversa') : ''
   const needsPeer = view === 'private' && (!peer || !members[peer])
+  const diceLabel = useTable((s) => diceButtonLabel(s.diceConfig))
 
   // Mostra o fim da conversa ao abrir/trocar de aba; em novas mensagens, só se já estava perto do fim
   // (ou se a nova mensagem é minha), para não tirar quem está lendo o histórico.
@@ -63,7 +64,6 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
     lastSeen.current = { tab: active, open, count: entries.length }
     if (fresh || shouldAutoScroll(wasNearBottom.current, mine)) list.scrollTop = list.scrollHeight
   }, [entries, active, open, selfId])
-
 
   const sendImage = (file: Blob | null) => {
     if (file) void actions.sendChatImage(file)
@@ -193,9 +193,9 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
             <button
               type="button"
               className="icon-button"
-              aria-label="Rolar 1d20 (botão direito: mais opções)"
-              title="Rolar 1d20 (botão direito: mais opções)"
-              onClick={() => actions.sendRoll(D20, false)}
+              aria-label={diceLabel}
+              title={diceLabel}
+              onClick={() => actions.rollWithConfig()}
               onContextMenu={(e) => {
                 e.preventDefault()
                 setDice({ x: e.clientX, y: e.clientY })

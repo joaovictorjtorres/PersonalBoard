@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import { DICE_MAX_BONUS, DICE_MAX_COUNT, DIE_SIDES, type RollMode } from '@mesa/shared'
-import { loadDiceConfig, normalizeDiceConfig, saveDiceConfig, toRollRequest, type DiceConfig } from '../../lib/dice-config'
+import { DICE_MAX_BONUS, DICE_MAX_COUNT, DIE_SIDES, presetAllowed, type RollMode } from '@mesa/shared'
+import { toRollRequest, type DiceConfig } from '../../lib/dice-config'
 import { useTable, useTableActions } from '../../store/context'
 import { OverlayPortal } from '../OverlayPortal'
 import { floatingStyle, useDismiss } from '../useDismiss'
+
+const DiceExtra = lazy(() => import('./DiceExtra'))
 
 const MODES: Array<{ mode: RollMode; label: string }> = [
   { mode: 'normal', label: 'Normal' },
@@ -17,13 +19,20 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
   useDismiss(ref, onClose)
   const onTable = useTable((s) => s.chatView === 'table')
   const actions = useTableActions()
-  // Lembra a última configuração usada (salva ao rolar).
-  const [config, setConfig] = useState<DiceConfig>(() => loadDiceConfig())
-  const update = (patch: Partial<DiceConfig>) => setConfig((c) => normalizeDiceConfig({ ...c, ...patch }))
+  // A configuração fica na memória da aba (o clique no dado usa a mesma); recarregar volta ao padrão.
+  const config = useTable((s) => s.diceConfig)
+  const extra = useTable((s) => (s.self ? presetAllowed(s.self.role, s.self.nickname) : false))
+  const [values, setValues] = useState<(number | null)[]>([])
+  const update = (patch: Partial<DiceConfig>) => actions.setDiceConfig({ ...config, ...patch })
+  const n = config.mode === 'normal' ? config.count : 2
+  // valor maior que as faces (trocou de dado depois de digitar) vira aleatório
+  const preset = Array.from({ length: n }, (_, i) => {
+    const v = values[i]
+    return v != null && v <= config.die ? v : null
+  })
 
   const roll = () => {
-    saveDiceConfig(config)
-    actions.sendRoll(toRollRequest(config), onTable && config.secret)
+    actions.sendRoll(toRollRequest(config), onTable && config.secret, preset.some((v) => v !== null) ? preset : undefined)
     onClose()
   }
 
@@ -120,6 +129,12 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
           <input type="checkbox" checked={config.secret} onChange={(e) => update({ secret: e.target.checked })} />
           Só o mestre vê
         </label>
+      )}
+
+      {extra && (
+        <Suspense fallback={null}>
+          <DiceExtra die={config.die} n={n} value={preset} onChange={setValues} />
+        </Suspense>
       )}
 
       <button onClick={roll}>Rolar</button>
