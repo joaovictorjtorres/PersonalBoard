@@ -221,3 +221,13 @@ a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e
 .draft-actions { margin-left: auto; display: inline-flex; gap: 2px; opacity: 0.6; }
 .draft-entry:hover .draft-actions, .draft-actions:focus-within { opacity: 1; }
 .draft-entry input { width: 100%; margin-top: 2px; }
+/* Tokens */
+.token-list { list-style: none; margin: 0; padding: 4px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; overflow-y: auto; flex: 1; min-height: 0; align-content: start; }
+.token-list li { position: relative; cursor: grab; border-radius: 50%; }
+.token-list li img { width: 100%; aspect-ratio: 1; display: block; }
+.token-count { position: absolute; right: 0; bottom: 0; background: #4363d8; color: #fff; font-size: 10px; border-radius: 8px; padding: 0 4px; }
+.token-preview { width: 192px; height: 192px; justify-self: center; cursor: move; touch-action: none; background: repeating-conic-gradient(#33353c 0 25%, #2a2c33 0 50%) 0 0 / 16px 16px; border-radius: 50%; }
+.token-mini { width: 24px; height: 24px; vertical-align: middle; }
+.token-variants { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.token-variants button { padding: 2px; }
+.token-variants button[aria-pressed='true'] { border-color: #9db4ff; background: #2f3a5c; }

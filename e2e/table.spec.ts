@@ -2129,3 +2129,56 @@ test('rascunho: notas de texto e imagem só do dono, editar e apagar, sincroniza
   await expect(notes(ana)).toHaveCount(2)
   await expect(notes(ana).first()).toContainText('porta norte')
 })
+
+test('tokens: cria com moldura, arrasta para o mapa, adiciona variação, troca no mapa e o outro vê; apagar a variação atual volta para a base', async ({ browser, page }) => {
+  const { tableId, gmSecret, playerKey } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+  const tokens = ana.getByRole('list', { name: 'Tokens' }).locator('li')
+  const editor = ana.getByRole('dialog', { name: 'Editor de token' })
+
+  await ana.getByRole('tab', { name: /^Rascunho/ }).click()
+  await ana.getByRole('tab', { name: 'Tokens' }).click()
+  await ana.getByTestId('token-image-input').setInputFiles({ name: 'heroi.png', mimeType: 'image/png', buffer: PNG })
+  await expect(editor).toBeVisible()
+  await editor.getByLabel('Cor da moldura').fill('#ff0000')
+  await editor.getByLabel('Grossura da moldura').fill('8')
+  await editor.getByRole('button', { name: 'Criar token' }).click()
+  await expect(editor).toBeHidden()
+  await expect(tokens).toHaveCount(1)
+
+  // Arrastar para o mapa.
+  await tokens.first().dragTo(ana.locator('.konvajs-content'), { targetPosition: { x: 400, y: 300 } })
+  await expect.poll(async () => (await objects(ana)).length).toBe(1)
+  const [placed] = (await objects(ana)) as any[]
+  expect(placed.token.variants).toHaveLength(1)
+  expect(placed.assetKey).toBe(placed.token.variants[0])
+  await expect.poll(async () => (await objects(gm)).length).toBe(1)
+
+  // Variação pelo menu do token na lista (moldura diferente → imagem diferente).
+  await tokens.first().click({ button: 'right' })
+  await ana.getByRole('menuitem', { name: 'Adicionar variação' }).click()
+  await ana.getByTestId('token-image-input').setInputFiles({ name: 'ferido.png', mimeType: 'image/png', buffer: PNG })
+  await expect(editor.getByLabel('Cor da moldura')).toHaveValue('#ff0000')
+  await editor.getByLabel('Grossura da moldura').fill('20')
+  await editor.getByRole('button', { name: 'Adicionar variação' }).click()
+  await expect.poll(async () => ((await objects(ana)) as any[])[0].token.variants.length).toBe(2)
+
+  // Trocar no mapa; o mestre vê a imagem nova.
+  const obj = (await objects(ana))[0]!
+  const menu = await openObjectMenu(ana, obj)
+  await menu.getByRole('button', { name: 'Variação 2' }).click()
+  const second = ((await objects(ana)) as any[])[0].token.variants[1]
+  await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(second)
+
+  // Apagar a variação atual: volta para a base para todos.
+  await ana.keyboard.press('Escape')
+  await tokens.first().click({ button: 'right' })
+  await ana.getByRole('menuitem', { name: 'Apagar variação 2' }).click()
+  await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(placed.assetKey)
+
+  // Mestre não vê a biblioteca da Ana.
+  await gm.getByRole('tab', { name: /^Rascunho/ }).click()
+  await gm.getByRole('tab', { name: 'Tokens' }).click()
+  await expect(gm.getByRole('list', { name: 'Tokens' }).locator('li')).toHaveCount(0)
+})

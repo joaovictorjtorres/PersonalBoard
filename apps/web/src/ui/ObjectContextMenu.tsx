@@ -66,6 +66,18 @@ function ObjectMenuBody({ object, x, y, onClose }: { object: TableObject; x: num
         />
       )}
       {isGm && object.type === 'image' && <AddToTurns objectId={object.id} onDone={onClose} />}
+      {object.type === 'image' && object.token && object.token.variants.length > 1 && (
+        <div className="field" role="group" aria-label="Variação">
+          Variação
+          <div className="token-variants">
+            {object.token.variants.map((key, i) => (
+              <button key={key} aria-label={`Variação ${i + 1}`} aria-pressed={object.assetKey === key} onClick={() => actions.setTokenVariant(object.id, key)}>
+                <img src={`/files/${key}`} alt="" className="token-mini" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {layerEditable && (
         <button
           className="danger"

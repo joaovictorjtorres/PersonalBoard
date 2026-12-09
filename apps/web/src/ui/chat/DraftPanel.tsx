@@ -3,9 +3,27 @@ import { ImagePlus, Pencil, SendHorizontal, Trash2 } from 'lucide-react'
 import { CHAT_TEXT_MAX, type DraftEntry } from '@mesa/shared'
 import { useTable, useTableActions } from '../../store/context'
 import { formatTime, pickImageFile, thumbSize } from './format'
+import { TokensPanel } from './TokensPanel'
 
-/** Rascunho: notas só minhas (texto e imagem). Sub-aba Tokens chega depois. */
+/** Rascunho: sub-abas Notas (texto e imagem, só minhas) e Tokens (biblioteca pessoal). */
 export function DraftPanel({ onOpenImage }: { onOpenImage: (assetKey: string) => void }) {
+  const [sub, setSub] = useState<'notes' | 'tokens'>('notes')
+  return (
+    <>
+      <div className="chat-subtabs" role="tablist" aria-label="Rascunho">
+        <button role="tab" aria-selected={sub === 'notes'} onClick={() => setSub('notes')}>
+          Notas
+        </button>
+        <button role="tab" aria-selected={sub === 'tokens'} onClick={() => setSub('tokens')}>
+          Tokens
+        </button>
+      </div>
+      {sub === 'notes' ? <DraftNotes onOpenImage={onOpenImage} /> : <TokensPanel />}
+    </>
+  )
+}
+
+function DraftNotes({ onOpenImage }: { onOpenImage: (assetKey: string) => void }) {
   const drafts = useTable((s) => s.drafts)
   const actions = useTableActions()
   const [text, setText] = useState('')
@@ -21,12 +39,6 @@ export function DraftPanel({ onOpenImage }: { onOpenImage: (assetKey: string) =>
 
   return (
     <>
-      <div className="chat-subtabs" role="tablist" aria-label="Rascunho">
-        <button role="tab" aria-selected>
-          Notas
-        </button>
-      </div>
-
       <ol ref={listRef} className="chat-list draft-list" aria-label="Notas">
         {drafts.map((d) => (
           <DraftItem key={d.id} entry={d} onOpenImage={onOpenImage} />

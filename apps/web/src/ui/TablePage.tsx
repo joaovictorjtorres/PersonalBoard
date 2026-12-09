@@ -1,3 +1,4 @@
+import { TOKEN_DRAG_TYPE } from './chat/TokensPanel'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import type { KnownPlayer, ServerErrorReason } from '@mesa/shared'
@@ -97,12 +98,12 @@ function TableView({ tableId }: { tableId: string }) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault()
+          const at = { x: (e.clientX - viewport.x) / viewport.scale, y: (e.clientY - viewport.y) / viewport.scale }
+          const tokenId = e.dataTransfer.getData(TOKEN_DRAG_TYPE)
+          if (tokenId) return actions.placeToken(tokenId, at)
           const file = e.dataTransfer.files[0]
           if (!file) return
-          void actions.addImageFile(file, {
-            x: (e.clientX - viewport.x) / viewport.scale,
-            y: (e.clientY - viewport.y) / viewport.scale,
-          })
+          void actions.addImageFile(file, at)
         }}
       >
         <TableCanvas />
