@@ -169,6 +169,14 @@ describe('protocolo do M3', () => {
     expect(ClientMessageSchema.safeParse({ t: 'chatSend', reqId: '', channel: 'table', text: 'oi' }).success).toBe(false)
   })
 
+  it('roll: preset opcional de inteiros ou null, no máximo 50; preserva o campo', () => {
+    const ok = ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [17] })
+    expect(ok.success && ok.data.t === 'roll' && ok.data.preset).toEqual([17])
+    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [null] }).success).toBe(true)
+    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: [1.5] }).success).toBe(false)
+    expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: false, preset: Array(51).fill(1) }).success).toBe(false)
+  })
+
   it('roll: pedido validado; secreta só na mesa', () => {
     expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: 'table', request: d20, secret: true }).success).toBe(true)
     expect(ClientMessageSchema.safeParse({ t: 'roll', reqId: 'r1', channel: { dm: 'abc' }, request: d20, secret: false }).success).toBe(true)

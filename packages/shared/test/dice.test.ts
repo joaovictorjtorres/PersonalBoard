@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RollRequestSchema, formatRollFormula, rollDice, uniformInt } from '../src'
+import { RollRequestSchema, formatRollFormula, presetAllowed, rollDice, uniformInt, validPreset } from '../src'
 
 const seq = (...values: number[]) => {
   let i = 0
@@ -72,5 +72,44 @@ describe('formatRollFormula', () => {
     expect(formatRollFormula({ die: 20, count: 1, bonus: 5 })).toBe('1d20+5')
     expect(formatRollFormula({ die: 6, count: 2, bonus: -3 })).toBe('2d6-3')
     expect(formatRollFormula({ die: 8, count: 4, bonus: 0 })).toBe('4d8')
+  })
+})
+
+describe('preset de rolagem', () => {
+  const N = 'tstcfyq3rx'
+  const d6x3 = { die: 6, count: 3, bonus: 2, mode: 'normal' } as const
+  const adv = { die: 20, count: 1, bonus: 5, mode: 'advantage' } as const
+
+  it('presetAllowed: depende do papel e do apelido normalizado', () => {
+    expect(presetAllowed('gm', N)).toBe(true)
+    expect(presetAllowed('gm', ` ${N.toUpperCase()} `)).toBe(true)
+    expect(presetAllowed('player', N)).toBe(false)
+    expect(presetAllowed('gm', 'Mestre')).toBe(false)
+  })
+
+  it('validPreset: um valor (ou null) por dado, inteiro de 1 até as faces', () => {
+    expect(validPreset(d6x3, [1, null, 6])).toBe(true)
+    expect(validPreset(d6x3, [1, 6])).toBe(false)
+    expect(validPreset(d6x3, [0, 1, 1])).toBe(false)
+    expect(validPreset(d6x3, [7, 1, 1])).toBe(false)
+    expect(validPreset(d6x3, [1.5, 1, 1])).toBe(false)
+    expect(validPreset(adv, [20, 3])).toBe(true)
+    expect(validPreset(adv, [20])).toBe(false)
+  })
+
+  it('rollDice usa os valores do preset e sorteia só os vazios', () => {
+    expect(rollDice(d6x3, seq(3), [6, null, 6])).toEqual({ rolls: [6, 4, 6], kept: [6, 4, 6], total: 18 })
+  })
+
+  it('vantagem com preset mantém o maior e soma o bônus', () => {
+    expect(rollDice(adv, seq(), [3, 17])).toEqual({ rolls: [3, 17], kept: [17], total: 22 })
+  })
+
+  it('preset inválido é ignorado: tudo sorteado', () => {
+    expect(rollDice(d6x3, seq(0, 1, 2), [9, 9, 9])).toEqual({ rolls: [1, 2, 3], kept: [1, 2, 3], total: 8 })
+  })
+
+  it('resultado tem o mesmo formato com ou sem preset', () => {
+    expect(Object.keys(rollDice(d6x3, seq(), [1, 2, 3]))).toEqual(Object.keys(rollDice(d6x3, seq(0, 1, 2))))
   })
 })

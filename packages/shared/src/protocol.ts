@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ASSET_KEY_RE, BATCH_MAX, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS } from './constants'
+import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS } from './constants'
 import {
   ChatChannelSchema,
   ChatImageSideSchema,
@@ -210,7 +210,14 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     height: ChatImageSideSchema,
   }),
   z
-    .object({ t: z.literal('roll'), reqId: ReqIdSchema, channel: ChatChannelSchema, request: RollRequestSchema, secret: z.boolean() })
+    .object({
+      t: z.literal('roll'),
+      reqId: ReqIdSchema,
+      channel: ChatChannelSchema,
+      request: RollRequestSchema,
+      secret: z.boolean(),
+      preset: z.array(z.number().int().nullable()).max(DICE_MAX_COUNT).optional(),
+    })
     .refine((m) => !m.secret || m.channel === 'table', 'secret roll only on the table channel'),
 ])
 export type ClientMessage = z.infer<typeof ClientMessageSchema>
