@@ -31,6 +31,7 @@ import { planControl, planDelete, planMove, planToLayer, type PlanInput } from '
 import { reconcileSelection } from '../selection/reconcile'
 import { loadSelectPrefs, saveSelectPrefs } from '../lib/selectPrefs'
 import { topZ } from './zorder'
+import { playDmSound } from '../lib/dmSound'
 
 export interface TableActions {
   connect(nickname: string): void
@@ -120,8 +121,9 @@ export type TableStore = StoreApi<TableStoreState>
 
 export function createTableStore(
   tableId: string,
-  deps: { createSocket?: SyncClientOptions['createSocket'] } = {},
+  deps: { createSocket?: SyncClientOptions['createSocket']; onDmReceived?: () => void } = {},
 ): TableStore {
+  const onDmReceived = deps.onDmReceived ?? playDmSound
   let sync: SyncClient | null = null
   const dragThrottles = new Map<string, Throttled<[Geometry]>>()
   let writes = 0
@@ -244,6 +246,7 @@ export function createTableStore(
               actions.connect(nickname)
               return
             }
+            if (msg.t === 'chat' && msg.channel !== 'table' && msg.entry.authorId !== get().self?.clientId) onDmReceived()
             set((s) => reconcileSelection(s, reduceServer(s, msg, Date.now())))
           },
           onStatus: (status) => {

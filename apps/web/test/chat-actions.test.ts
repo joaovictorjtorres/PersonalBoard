@@ -112,6 +112,21 @@ describe('ações de chat', () => {
     expect(chatSent()).toEqual([])
   })
 
+  it('toca o aviso ao receber mensagem privada de outra pessoa, nunca da Mesa nem minha', () => {
+    const beep = vi.fn()
+    const store = createTableStore('T', { createSocket: (u) => new FakeSocket(u), onDmReceived: beep })
+    store.getState().actions.connect('Eu')
+    FakeSocket.all[0].onopen?.({})
+    FakeSocket.all[0].receive(welcome)
+    let n = 0
+    const entry = (authorId: string) => ({ id: `e${n++}`, at: 0, authorId, kind: 'message' as const, text: 'x' })
+    FakeSocket.all[0].receive({ t: 'chat', channel: 'table', entry: entry('bia') })
+    FakeSocket.all[0].receive({ t: 'chat', channel: { dm: 'bia' }, entry: entry('me') })
+    expect(beep).not.toHaveBeenCalled()
+    FakeSocket.all[0].receive({ t: 'chat', channel: { dm: 'bia' }, entry: entry('bia') })
+    expect(beep).toHaveBeenCalledTimes(1)
+  })
+
   it('sem conexão: avisa e não envia', async () => {
     const store = createTableStore('T', { createSocket: (url) => new FakeSocket(url) })
     expect(store.getState().actions.sendChatText('oi')).toBe(false)
