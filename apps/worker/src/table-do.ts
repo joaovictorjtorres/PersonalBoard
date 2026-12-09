@@ -127,10 +127,14 @@ export class TableDO extends DurableObject<Env> {
     return true
   }
 
-  /** Chaves dos arquivos que a mesa usa: imagens no mapa, no chat da mesa e nos rascunhos. */
+  /** Chaves dos arquivos que a mesa usa: imagens (e variações de tokens) no mapa, chat da mesa, rascunhos e tokens. */
   listAssetKeys(): string[] {
     const keys = new Set<string>()
-    for (const o of this.store.listObjects()) if (o.type === 'image') keys.add(o.assetKey)
+    for (const o of this.store.listObjects()) {
+      if (o.type !== 'image') continue
+      keys.add(o.assetKey)
+      for (const k of o.token?.variants ?? []) keys.add(k) // variações fora de vista também estão em uso
+    }
     for (const e of this.store.listChat()) if (e.kind === 'image') keys.add(e.assetKey)
     for (const k of this.store.listDraftImageKeys()) keys.add(k)
     for (const k of this.store.listTokenImageKeys()) keys.add(k)

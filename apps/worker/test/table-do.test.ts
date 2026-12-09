@@ -1339,7 +1339,7 @@ describe('TableDO — tokens', () => {
       const full = store.getToken(aId, t.id)!
       store.putToken(aId, { ...full, variants: [...full.variants, ...Array.from({ length: 8 }, (_, i) => ({ id: `vx${i}`, assetKey: k3 }))] })
     })
-    a.send({ t: 'tokenVariantAdd', reqId: 'v11', tokenId: t.id, assetKey: k3 })
+    a.send({ t: 'tokenVariantAdd', reqId: 'v11', tokenId: t.id, assetKey: '4'.repeat(64) })
     expect(await a.waitFor('draftReject', (m) => m.reqId === 'v11')).toMatchObject({ reason: 'variants_full' })
 
     await new Promise((r) => setTimeout(r, 1100)) // limite de taxa (5/s) do rascunho
@@ -1422,5 +1422,33 @@ describe('TableDO — tokens', () => {
     gm.send(op('g1', { kind: 'memberRemove', clientId: aId, deleteItems: false }))
     await gm.waitFor('ack', (m) => m.opId === 'g1')
     expect(await stub.listAssetKeys()).not.toContain(k1)
+  })
+})
+
+describe('TableDO — tokens: arquivos e repetição', () => {
+  const k1 = '1'.repeat(64)
+  const k2 = '2'.repeat(64)
+  it('variações de um token no mapa contam como arquivos em uso mesmo sem estar à vista', async () => {
+    const { tableId } = await createTable()
+    const a = await TestClient.connect(tableId)
+    await a.hello('Ana')
+    const placed = tokenObject({ assetKey: k1, token: { ref: 'tk_x', variants: [k1, k2] } } as Partial<NewObject>)
+    a.send({ t: 'op', opId: 'c1', op: { kind: 'create', object: placed } })
+    await a.waitFor('ack', (m) => m.opId === 'c1')
+    const stub = env.TABLES.get(env.TABLES.idFromName(tableId))
+    expect((await stub.listAssetKeys()).sort()).toEqual([k1, k2])
+  })
+
+  it('a mesma imagem não vira variação duas vezes', async () => {
+    const { tableId } = await createTable()
+    const a = await TestClient.connect(tableId)
+    await a.hello('Ana')
+    a.send({ t: 'tokenAdd', reqId: 'r1', assetKey: k1, frame: { color: '#ff0000', width: 6 } })
+    const { entry } = await a.waitFor('token')
+    a.send({ t: 'tokenVariantAdd', reqId: 'v1', tokenId: entry.id, assetKey: k1 })
+    await a.waitFor('draftAck', (m) => m.reqId === 'v1')
+    a.send({ t: 'tokenVariantAdd', reqId: 'v2', tokenId: entry.id, assetKey: k2 })
+    const last = (await a.waitFor('token', (m) => m.entry.variants.some((v) => v.assetKey === k2))).entry
+    expect(last.variants.map((v) => v.assetKey)).toEqual([k1, k2])
   })
 })

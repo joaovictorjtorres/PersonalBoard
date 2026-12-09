@@ -593,6 +593,8 @@ export class TableEngine {
   tokenVariantAdd(clientId: string, tokenId: string, assetKey: string): TokenResult {
     const current = this.store.getToken(clientId, tokenId)
     if (!current) return { ok: false, reason: 'not_found' }
+    // Mesma imagem de novo: nada muda (evita variação repetida).
+    if (current.variants.some((v) => v.assetKey === assetKey)) return { ok: true, entry: current, changes: [] }
     if (current.variants.length >= TOKEN_VARIANT_LIMIT) return { ok: false, reason: 'variants_full' }
     const entry: TokenEntry = { ...current, variants: [...current.variants, { id: `v_${crypto.randomUUID()}`, assetKey }] }
     this.store.putToken(clientId, entry)
