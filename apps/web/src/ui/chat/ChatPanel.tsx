@@ -9,6 +9,7 @@ import { memberMenuOptions } from '../memberMenuOptions'
 import { PanelHeader } from '../sidebar/PanelHeader'
 import type { PanelProps } from '../sidebar/panelProps'
 import { ChatEntryView } from './ChatEntryView'
+import { DraftPanel } from './DraftPanel'
 import { DiceModal } from './DiceModal'
 import { ImageLightbox } from './ImageLightbox'
 import { pickImageFile, isNearBottom, shouldAutoScroll } from './format'
@@ -66,7 +67,7 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
   }, [entries, active, open, selfId])
 
   const sendImage = (file: Blob | null) => {
-    if (file) void actions.sendChatImage(file)
+    if (file) void (view === 'draft' ? actions.addDraftImage(file) : actions.sendChatImage(file))
   }
 
   return (
@@ -111,7 +112,15 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
                 </span>
               )}
             </button>
+            <button role="tab" aria-selected={view === 'draft'} onClick={() => actions.selectChatView('draft')}>
+              Rascunho
+            </button>
           </div>
+
+          {view === 'draft' ? (
+            <DraftPanel onOpenImage={setLightbox} />
+          ) : (
+          <>
 
           {view === 'private' && (
             <div className="chat-peer">
@@ -215,6 +224,8 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
               }}
             />
           </form>
+          </>
+          )}
         </>
       )}
 

@@ -213,3 +213,11 @@ a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e
 .copy-fallback { flex: 1 1 100%; min-width: 0; }
 .muted { color: #9aa0aa; margin: 0; }
 .dice-modal:focus { outline: none; }
+/* Rascunho */
+.chat-subtabs { display: flex; gap: 4px; border-bottom: 1px solid #3a3c45; padding-bottom: 4px; }
+.chat-subtabs button[role='tab'] { padding: 2px 8px; font-size: 12px; background: transparent; border-color: transparent; }
+.chat-subtabs button[aria-selected='true'] { border-color: #4a4d57; background: #2a2c33; }
+.draft-head { display: flex; align-items: center; gap: 4px; }
+.draft-actions { margin-left: auto; display: inline-flex; gap: 2px; opacity: 0.6; }
+.draft-entry:hover .draft-actions, .draft-actions:focus-within { opacity: 1; }
+.draft-entry input { width: 100%; margin-top: 2px; }

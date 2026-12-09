@@ -493,8 +493,8 @@ test('conversa privada chega só ao destinatário; o mestre não recebe; apagar 
   await ana.getByLabel('Mensagem', { exact: true }).press('Enter')
   await expect(chatEntries(ana).last()).toContainText('segredo entre nós')
 
-  // Bia: só duas abas; a Privado ganha contador sem tirar o foco da Mesa.
-  await expect(bia.getByRole('tab')).toHaveCount(2)
+  // Bia: abas fixas (Mesa, Privado, Rascunho); a Privado ganha contador sem tirar o foco da Mesa.
+  await expect(bia.getByRole('tab')).toHaveCount(3)
   const privado = bia.getByRole('tab', { name: /^Privado/ })
   await expect(privado.locator('.badge')).toHaveText('1')
   await expect(bia.getByRole('tab', { name: /^Mesa/ })).toHaveAttribute('aria-selected', 'true')
@@ -2074,4 +2074,58 @@ test('Enter com o menu do dado aberto rola, igual ao botão Rolar (inclusive com
   await expect(modal).toHaveCount(0)
   await expect(chatEntries(gm)).toHaveCount(3)
   await expect(chatEntries(gm).last()).toContainText('Ana rolou 3d6')
+})
+
+test('rascunho: notas de texto e imagem só do dono, editar e apagar, sincroniza abas e sobrevive ao recarregar', async ({ browser, page }) => {
+  const { tableId, gmSecret, playerKey } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+  const notes = (p: Page) => p.getByRole('list', { name: 'Notas' }).locator('li')
+
+  await ana.getByRole('tab', { name: /^Rascunho/ }).click()
+  await expect(ana.getByRole('tab', { name: 'Notas' })).toHaveAttribute('aria-selected', 'true')
+  await ana.getByLabel('Nova nota').fill('lembrar da porta')
+  await ana.getByLabel('Nova nota').press('Enter')
+  await expect(notes(ana)).toHaveCount(1)
+  await expect(notes(ana).first()).toContainText('lembrar da porta')
+  await expect(ana.getByLabel('Nova nota')).toHaveValue('')
+
+  const uploaded = ana.waitForResponse((r) => r.url().includes('/assets') && r.status() === 201)
+  await ana.getByTestId('draft-image-input').setInputFiles({ name: 'mapa.png', mimeType: 'image/png', buffer: PNG })
+  await uploaded
+  await expect(notes(ana)).toHaveCount(2)
+  await expect(notes(ana).nth(1).locator('img')).toHaveCount(1)
+
+  // Editar: Esc cancela, Enter salva.
+  await notes(ana).first().getByRole('button', { name: 'Editar nota' }).click()
+  await ana.getByLabel('Editar nota', { exact: true }).fill('descartado')
+  await ana.getByLabel('Editar nota', { exact: true }).press('Escape')
+  await expect(notes(ana).first()).toContainText('lembrar da porta')
+  await notes(ana).first().getByRole('button', { name: 'Editar nota' }).click()
+  await ana.getByLabel('Editar nota', { exact: true }).fill('porta norte')
+  await ana.getByLabel('Editar nota', { exact: true }).press('Enter')
+  await expect(notes(ana).first()).toContainText('porta norte')
+  await expect(notes(ana).first()).toContainText('(editada)')
+
+  // Imagem só apaga.
+  await expect(notes(ana).nth(1).getByRole('button', { name: 'Editar nota' })).toHaveCount(0)
+  await notes(ana).nth(1).getByRole('button', { name: 'Apagar nota' }).click()
+  await expect(notes(ana)).toHaveCount(1)
+
+  // Segunda aba da Ana vê; o mestre não.
+  const ana2 = await ana.context().newPage()
+  await ana2.goto(`/t/${tableId}?debug=1#j=${playerKey}`)
+  await ana2.getByRole('tab', { name: /^Rascunho/ }).click()
+  await expect(notes(ana2)).toHaveCount(1)
+  await ana.getByLabel('Nova nota').fill('segunda')
+  await ana.getByLabel('Nova nota').press('Enter')
+  await expect(notes(ana2)).toHaveCount(2)
+  await gm.getByRole('tab', { name: /^Rascunho/ }).click()
+  await expect(notes(gm)).toHaveCount(0)
+
+  // Recarregar mantém.
+  await ana.reload()
+  await ana.getByRole('tab', { name: /^Rascunho/ }).click()
+  await expect(notes(ana)).toHaveCount(2)
+  await expect(notes(ana).first()).toContainText('porta norte')
 })
