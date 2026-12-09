@@ -25,9 +25,9 @@ export function activeTab(s: Pick<TableState, 'chatView' | 'chatPeer'>): ChatTab
   return s.chatView === 'table' ? 'table' : s.chatPeer
 }
 
-/** Soma das não lidas de todas as conversas privadas. */
-export function privateUnread(s: Pick<TableState, 'chatUnread'>): number {
-  return Object.entries(s.chatUnread).reduce((sum, [tab, n]) => (tab === 'table' ? sum : sum + n), 0)
+/** Soma das não lidas das conversas privadas com quem ainda está na mesa (quem saiu não aparece em "Para"). */
+export function privateUnread(s: Pick<TableState, 'chatUnread' | 'members'>): number {
+  return Object.entries(s.chatUnread).reduce((sum, [tab, n]) => (tab !== 'table' && s.members[tab] ? sum + n : sum), 0)
 }
 
 function markSeen<S extends TableState>(s: S): S {

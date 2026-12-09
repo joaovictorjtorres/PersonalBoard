@@ -36,12 +36,12 @@ export function ChatPanel({ title, minimized, onToggle }: PanelProps) {
   const [memberMenu, setMemberMenu] = useState<{ clientId: string; x: number; y: number } | null>(null)
   const closeMemberMenu = useCallback(() => setMemberMenu(null), [])
   const isGm = useTable((s) => s.self?.role === 'gm')
-  const totalUnread = Object.values(unread).reduce((sum, n) => sum + n, 0)
+  const totalUnread = (unread.table ?? 0) + privateUnread({ chatUnread: unread, members })
   const tabName = (tab: ChatTab) => (tab === 'table' ? 'Mesa' : tab ? (members[tab]?.nickname ?? 'Conversa') : 'Privado')
   const selfId = useTable((s) => s.self?.clientId)
   const active: ChatTab = useTable((s) => activeTab(s) ?? '')
   const tableUnread = unread.table ?? 0
-  const dmUnread = privateUnread({ chatUnread: unread })
+  const dmUnread = privateUnread({ chatUnread: unread, members })
   // Online primeiro, depois por nome; sem eu mesmo.
   const peers = Object.values(members)
     .filter((m) => m.clientId !== selfId)

@@ -5,7 +5,7 @@ import { LayersPanel } from '../LayersPanel'
 import { MembersPanel } from '../MembersPanel'
 import {
   PANEL_IDS,
-  PANEL_MIN_HEIGHT,
+  PANEL_MIN_HEIGHTS,
   clampWidth,
   readSidebarPrefs,
   resizePair,
@@ -71,7 +71,7 @@ export function RightColumn({ tableId }: { tableId: string }) {
     const px = open.reduce((sum, id) => sum + (slots.current[id]?.getBoundingClientRect().height ?? 0), 0)
     const weight = open.reduce((sum, id) => sum + start[id], 0)
     const pxPerWeight = weight > 0 && px > 0 ? px / weight : 1
-    drag(e, (_dx, dy) => setPrefs((p) => ({ ...p, weights: resizePair(start, a, b, dy, pxPerWeight, PANEL_MIN_HEIGHT) })))
+    drag(e, (_dx, dy) => setPrefs((p) => ({ ...p, weights: resizePair(start, a, b, dy, pxPerWeight, PANEL_MIN_HEIGHTS) })))
   }
 
   const panel = (id: PanelId) => {
@@ -96,7 +96,7 @@ export function RightColumn({ tableId }: { tableId: string }) {
         const openNow = isOpen(id)
         const above = open[open.indexOf(id) - 1]
         return (
-          <div key={id} className={openNow ? 'sidebar-group' : 'sidebar-group minimized'} style={openNow ? { flex: `${prefs.weights[id]} 1 0px`, minHeight: PANEL_MIN_HEIGHT } : undefined}>
+          <div key={id} className={openNow ? 'sidebar-group' : 'sidebar-group minimized'} style={openNow ? { flex: `${prefs.weights[id]} 1 0px`, minHeight: PANEL_MIN_HEIGHTS[id] } : undefined}>
             {openNow && above && (
               <div
                 className="sidebar-split"

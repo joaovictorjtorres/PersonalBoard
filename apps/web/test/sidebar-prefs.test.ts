@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clampWidth, defaultSidebarPrefs, readSidebarPrefs, resizePair, writeSidebarPrefs } from '../src/ui/sidebar/sidebarPrefs'
+import { PANEL_MIN_HEIGHTS, clampWidth, defaultSidebarPrefs, readSidebarPrefs, resizePair, writeSidebarPrefs } from '../src/ui/sidebar/sidebarPrefs'
 
 let mem: Map<string, string>
 beforeEach(() => {
@@ -59,11 +59,17 @@ describe('preferências da coluna lateral', () => {
     expect(readSidebarPrefs('T')).toEqual(defaultSidebarPrefs())
   })
 
+  it('chat tem altura mínima maior (campo de mensagem nunca some)', () => {
+    expect(PANEL_MIN_HEIGHTS).toEqual({ members: 80, chat: 200, layers: 80 })
+    expect(resizePair({ members: 1, chat: 3, layers: 1 }, 'members', 'chat', 1000, 100, PANEL_MIN_HEIGHTS).chat).toBeCloseTo(2)
+  })
+
   it('resizePair move peso entre vizinhos e respeita o mínimo', () => {
+    const MIN = { members: 80, chat: 80, layers: 80 }
     const w = { members: 1, chat: 3, layers: 1 }
-    expect(resizePair(w, 'members', 'chat', 100, 100, 80)).toEqual({ members: 2, chat: 2, layers: 1 })
-    expect(resizePair(w, 'members', 'chat', -100, 100, 80).members).toBeCloseTo(0.8)
-    expect(resizePair(w, 'members', 'chat', 1000, 100, 80).chat).toBeCloseTo(0.8)
-    expect(resizePair(w, 'members', 'chat', 1000, 100, 80).members).toBeCloseTo(3.2)
+    expect(resizePair(w, 'members', 'chat', 100, 100, MIN)).toEqual({ members: 2, chat: 2, layers: 1 })
+    expect(resizePair(w, 'members', 'chat', -100, 100, MIN).members).toBeCloseTo(0.8)
+    expect(resizePair(w, 'members', 'chat', 1000, 100, MIN).chat).toBeCloseTo(0.8)
+    expect(resizePair(w, 'members', 'chat', 1000, 100, MIN).members).toBeCloseTo(3.2)
   })
 })

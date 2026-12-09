@@ -101,3 +101,11 @@ describe('conversas privadas', () => {
     expect(s.chatPending).toEqual({})
   })
 })
+
+describe('não lidas de quem saiu da mesa', () => {
+  it('privateUnread ignora conversas de quem não está mais em members', () => {
+    let s = receive(joined(), { dm: 'bia' }, msg('d1'))
+    s = receive(s, { dm: 'fantasma' }, msg('d2', 'fantasma'))
+    expect(privateUnread(s)).toBe(1)
+  })
+})

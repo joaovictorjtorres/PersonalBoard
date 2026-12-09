@@ -11,7 +11,8 @@ export interface SidebarPrefs {
 
 export const SIDEBAR_MIN_WIDTH = 240
 export const SIDEBAR_DEFAULT_WIDTH = 300
-export const PANEL_MIN_HEIGHT = 80
+/** O chat precisa de espaço para abas, "Para", lista e campo de mensagem. */
+export const PANEL_MIN_HEIGHTS: Record<PanelId, number> = { members: 80, chat: 200, layers: 80 }
 
 export function defaultSidebarPrefs(): SidebarPrefs {
   return {
@@ -56,17 +57,18 @@ export function clampWidth(width: number, viewportWidth: number): number {
   return Math.max(SIDEBAR_MIN_WIDTH, Math.min(width, viewportWidth / 2))
 }
 
-/** Arrastar o divisor entre `a` (acima) e `b` (abaixo): `deltaPx` > 0 aumenta `a`. Nenhum dos dois fica abaixo de `minPx`. */
+/** Arrastar o divisor entre `a` (acima) e `b` (abaixo): `deltaPx` > 0 aumenta `a`. Nenhum dos dois fica abaixo do seu mínimo em px. */
 export function resizePair(
   weights: Record<PanelId, number>,
   a: PanelId,
   b: PanelId,
   deltaPx: number,
   pxPerWeight: number,
-  minPx: number,
+  minPx: Record<PanelId, number>,
 ): Record<PanelId, number> {
   const sum = weights[a] + weights[b]
-  const min = Math.min(minPx / pxPerWeight, sum / 2)
-  const nextA = Math.min(Math.max(weights[a] + deltaPx / pxPerWeight, min), sum - min)
+  const minA = Math.min(minPx[a] / pxPerWeight, sum / 2)
+  const minB = Math.min(minPx[b] / pxPerWeight, sum - minA)
+  const nextA = Math.min(Math.max(weights[a] + deltaPx / pxPerWeight, minA), sum - minB)
   return { ...weights, [a]: nextA, [b]: sum - nextA }
 }
