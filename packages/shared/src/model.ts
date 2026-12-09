@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MAX_CONTROL_IDS, MAX_SEGMENTS, MAX_SEGMENT_NUMBERS, SHAPE_STROKE_MAX, TITLE_MAX } from './constants'
+import { MAX_CONTROL_IDS, MAX_SEGMENTS, MAX_SEGMENT_NUMBERS, SHAPE_STROKE_MAX, TITLE_MAX, TOKEN_VARIANT_LIMIT } from './constants'
 
 export const IdSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/)
 
@@ -74,6 +74,10 @@ const serverFields = {
 const imageFields = {
   type: z.literal('image'),
   assetKey: z.string().regex(/^[a-f0-9]{64}$/),
+  /** Token da biblioteca de alguém: `ref` = id na biblioteca; `variants` = imagens entre as quais dá para trocar. */
+  token: z
+    .strictObject({ ref: IdSchema, variants: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(TOKEN_VARIANT_LIMIT) })
+    .optional(),
 }
 
 const strokeFields = {
@@ -97,16 +101,19 @@ const shapeFields = {
 const shapeIsConsistent = (o: { kind: string; fill: unknown; points?: unknown }) =>
   o.kind === 'line' ? o.points !== undefined && o.fill === null : o.points === undefined
 
+// Token: a imagem atual é sempre uma das variações.
+const imageIsConsistent = (o: { assetKey: string; token?: { variants: string[] } }) => !o.token || o.token.variants.includes(o.assetKey)
+
 // Sem `control`: o servidor define o controle na criação (campo enviado é descartado).
 export const NewObjectSchema = z.discriminatedUnion('type', [
-  z.object({ ...objectBase, ...imageFields }),
+  z.object({ ...objectBase, ...imageFields }).refine(imageIsConsistent, 'assetKey not among token variants'),
   z.object({ ...objectBase, ...strokeFields }),
   z.object({ ...objectBase, ...shapeFields }).refine(shapeIsConsistent, 'shape fields do not match kind'),
 ])
 export type NewObject = z.infer<typeof NewObjectSchema>
 
 export const TableObjectSchema = z.discriminatedUnion('type', [
-  z.object({ ...objectBase, ...serverFields, ...imageFields }),
+  z.object({ ...objectBase, ...serverFields, ...imageFields }).refine(imageIsConsistent, 'assetKey not among token variants'),
   z.object({ ...objectBase, ...serverFields, ...strokeFields }),
   z.object({ ...objectBase, ...serverFields, ...shapeFields }).refine(shapeIsConsistent, 'shape fields do not match kind'),
 ])
@@ -130,6 +137,8 @@ export const ObjectPatchSchema = z
     strokeWidth,
     control: ControlSchema,
     title: TitleSchema.nullable(),
+    /** Só token: trocar de variação (o servidor confere se está em `token.variants`). */
+    assetKey: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .partial()
 export type ObjectPatch = z.infer<typeof ObjectPatchSchema>

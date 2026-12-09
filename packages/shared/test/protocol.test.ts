@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readDraftReqId, readOpId, DRAFT_LIMIT } from '../src'
+import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readDraftReqId, readOpId, DRAFT_LIMIT, NewObjectSchema, TOKEN_LIMIT, TOKEN_VARIANT_LIMIT } from '../src'
 
 const uuid = '3f1c2b9e-8a4d-4c1e-9b7a-2d5e6f708192'
 const image = {
@@ -325,5 +325,36 @@ describe('mensagens do rascunho', () => {
     expect(readDraftReqId({ t: 'chatSend', reqId: 'r4' })).toBeNull()
     expect(readDraftReqId({ t: 'draftAdd' })).toBeNull()
     expect(DRAFT_LIMIT).toBe(300)
+  })
+})
+
+describe('tokens', () => {
+  const k1 = '1'.repeat(64)
+  const k2 = '2'.repeat(64)
+  const ok = (m: unknown) => ClientMessageSchema.safeParse(m).success
+  const img = { id: 't1', type: 'image', layerId: 'tokens', x: 0, y: 0, width: 70, height: 70, rotation: 0, zIndex: 1 }
+
+  it('imagem com token: assetKey precisa estar nas variações; 1 a 10 variações', () => {
+    expect(NewObjectSchema.safeParse({ ...img, assetKey: k1, token: { ref: 'tk1', variants: [k1, k2] } }).success).toBe(true)
+    expect(NewObjectSchema.safeParse({ ...img, assetKey: k1, token: { ref: 'tk1', variants: [k2] } }).success).toBe(false)
+    expect(NewObjectSchema.safeParse({ ...img, assetKey: k1, token: { ref: 'tk1', variants: [] } }).success).toBe(false)
+    expect(NewObjectSchema.safeParse({ ...img, assetKey: k1, token: { ref: 'tk1', variants: Array(11).fill(k1) } }).success).toBe(false)
+    expect(NewObjectSchema.safeParse({ ...img, assetKey: k1 }).success).toBe(true)
+  })
+
+  it('patch aceita assetKey', () => {
+    expect(ObjectPatchSchema.safeParse({ assetKey: k2 }).success).toBe(true)
+    expect(ObjectPatchSchema.safeParse({ assetKey: 'x' }).success).toBe(false)
+  })
+
+  it('mensagens da biblioteca: moldura com cor e grossura 0..24', () => {
+    expect(ok({ t: 'tokenAdd', reqId: 'r', assetKey: k1, frame: { color: '#ff0000', width: 6 } })).toBe(true)
+    expect(ok({ t: 'tokenAdd', reqId: 'r', assetKey: k1, frame: { color: 'red', width: 6 } })).toBe(false)
+    expect(ok({ t: 'tokenAdd', reqId: 'r', assetKey: k1, frame: { color: '#ff0000', width: 25 } })).toBe(false)
+    expect(ok({ t: 'tokenVariantAdd', reqId: 'r', tokenId: 'tk1', assetKey: k2 })).toBe(true)
+    expect(ok({ t: 'tokenVariantDelete', reqId: 'r', tokenId: 'tk1', variantId: 'v1' })).toBe(true)
+    expect(ok({ t: 'tokenDelete', reqId: 'r', tokenId: 'tk1' })).toBe(true)
+    expect(readDraftReqId({ t: 'tokenDelete', reqId: 'r9' })).toBe('r9')
+    expect([TOKEN_LIMIT, TOKEN_VARIANT_LIMIT]).toEqual([100, 10])
   })
 })

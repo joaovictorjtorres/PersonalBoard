@@ -68,3 +68,6 @@ export const INITIATIVE_MAX = 999
 /** Máximo de sub-ações num lote (`batch`). */
 export const BATCH_MAX = 200
 export const DRAFT_LIMIT = 300
+export const TOKEN_LIMIT = 100
+export const TOKEN_VARIANT_LIMIT = 10
+export const TOKEN_FRAME_MAX = 24

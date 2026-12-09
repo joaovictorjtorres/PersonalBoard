@@ -10,6 +10,7 @@ import {
 } from './chat'
 import { RollRequestSchema } from './dice'
 import { DraftBodySchema, type DraftEntry, type DraftRejectReason } from './draft'
+import { TokenFrameSchema, type TokenEntry } from './token'
 import {
   ColorSchema,
   IdSchema,
@@ -224,10 +225,15 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('draftAdd'), reqId: ReqIdSchema, body: DraftBodySchema }),
   z.object({ t: z.literal('draftEdit'), reqId: ReqIdSchema, id: IdSchema, text: ChatTextSchema }),
   z.object({ t: z.literal('draftDelete'), reqId: ReqIdSchema, id: IdSchema }),
+  z.object({ t: z.literal('tokenAdd'), reqId: ReqIdSchema, assetKey: z.string().regex(ASSET_KEY_RE), frame: TokenFrameSchema }),
+  z.object({ t: z.literal('tokenVariantAdd'), reqId: ReqIdSchema, tokenId: IdSchema, assetKey: z.string().regex(ASSET_KEY_RE) }),
+  z.object({ t: z.literal('tokenVariantDelete'), reqId: ReqIdSchema, tokenId: IdSchema, variantId: IdSchema }),
+  z.object({ t: z.literal('tokenDelete'), reqId: ReqIdSchema, tokenId: IdSchema }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessageSchema>
 export type ChatMessage = Extract<ClientMessage, { t: 'chatSend' | 'chatImage' | 'roll' }>
 export type DraftMessage = Extract<ClientMessage, { t: 'draftAdd' | 'draftEdit' | 'draftDelete' }>
+export type TokenMessage = Extract<ClientMessage, { t: 'tokenAdd' | 'tokenVariantAdd' | 'tokenVariantDelete' | 'tokenDelete' }>
 
 /** `opId` de uma mensagem `{ t: 'op' }` que falhou no schema, para responder `reject invalid`. */
 export function readOpId(json: unknown): string | null {
@@ -269,6 +275,8 @@ export interface Snapshot {
   turns?: Turns
   /** Notas do rascunho de quem recebe (só as próprias). Ausente = nenhuma (fixtures antigas). */
   drafts?: DraftEntry[]
+  /** Biblioteca de tokens de quem recebe. Ausente = vazia. */
+  tokens?: TokenEntry[]
 }
 
 /** Motivos de `error` (o servidor fecha a conexão logo depois). */
@@ -306,13 +314,16 @@ export type ServerMessage =
   /** Rascunho: só as sessões do dono recebem. `draft` cria ou substitui pelo id. */
   | { t: 'draft'; entry: DraftEntry }
   | { t: 'draftRemoved'; id: string }
+  /** Biblioteca de tokens: só as sessões do dono; respostas por draftAck/draftReject. */
+  | { t: 'token'; entry: TokenEntry }
+  | { t: 'tokenRemoved'; id: string }
   | { t: 'draftAck'; reqId: string }
   | { t: 'draftReject'; reqId: string; reason: DraftRejectReason }
   | { t: 'error'; reason: ServerErrorReason }
   /** O mestre renomeou a mesa na página local. */
   | { t: 'tableRenamed'; name: string }
 
-const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete'])
+const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete', 'tokenAdd', 'tokenVariantAdd', 'tokenVariantDelete', 'tokenDelete'])
 
 /** `reqId` de uma mensagem do rascunho que falhou no schema, para responder `draftReject invalid`. */
 export function readDraftReqId(json: unknown): string | null {
