@@ -4,6 +4,7 @@ import {
   type ChatChannel,
   type ChatEntry,
   type DraftEntry,
+  type TokenEntry,
   type Layer,
   type Member,
   type ServerErrorReason,
@@ -161,6 +162,8 @@ export interface TableState {
   drafts: DraftEntry[]
   /** Pedidos do rascunho ainda sem draftAck/draftReject. */
   draftPending: Record<string, true>
+  /** Minha biblioteca de tokens (só minha; vem do servidor). */
+  tokens: TokenEntry[]
   /** Pessoa escolhida em Privado (clientId) ou null. */
   chatPeer: string | null
   /** Não lidas por aba; ausente = 0. */
@@ -231,6 +234,7 @@ export function makeInitialState(): TableState {
     chatView: 'table',
     drafts: [],
     draftPending: {},
+    tokens: [],
     chatPeer: null,
     chatUnread: {},
     chatOpen: true,

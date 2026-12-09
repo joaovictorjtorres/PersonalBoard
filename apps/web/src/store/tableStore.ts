@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nanoid } from 'nanoid'
-import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollPreset, RollRequest, SettingsPatch, ShapeKind } from '@mesa/shared'
+import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollPreset, RollRequest, SettingsPatch, ShapeKind, TokenFrame } from '@mesa/shared'
 import { BATCH_MAX, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
 import { SyncClient, type SyncClientOptions } from '../sync/SyncClient'
 import { throttle, type Throttled } from '../lib/throttle'
@@ -97,6 +97,14 @@ export interface TableActions {
   addDraftImage(file: Blob): Promise<void>
   editDraft(id: string, text: string): boolean
   deleteDraft(id: string): void
+  /** Biblioteca de tokens: `png` já recortado (TOKEN_SIZE). true = enviado. */
+  createToken(png: Blob, frame: TokenFrame): Promise<boolean>
+  addTokenVariant(tokenId: string, png: Blob): Promise<boolean>
+  deleteTokenVariant(tokenId: string, variantId: string): void
+  deleteToken(tokenId: string): void
+  /** Coloca o token (base) centrado em `at`, na camada ativa, com o lado da grade. */
+  placeToken(tokenId: string, at: { x: number; y: number }): void
+  setTokenVariant(objectId: string, assetKey: string): void
   sendChatImage(file: Blob): Promise<void>
   openDm(clientId: string): void
   selectChatView(view: ChatView): void
@@ -201,16 +209,30 @@ export function createTableStore(
     }
 
     // Rascunho: como o chat, sem fila de reenvio; sem conexão avisa e não envia.
-    const sendDraft = (build: (reqId: string) => ClientMessage): boolean => {
+    const sendDraft = (build: (reqId: string) => ClientMessage, prefix = 'd'): boolean => {
       const s = get()
       if (s.status !== 'open' || !sync) {
         set(addToast(s, 'Sem conexão. Aguarde reconectar'))
         return false
       }
-      const reqId = `d_${nanoid()}`
+      const reqId = `${prefix}_${nanoid()}`
       set({ draftPending: { ...s.draftPending, [reqId]: true } })
       sync.send(build(reqId))
       return true
+    }
+
+    // Envia o PNG do token; falha vira aviso (null).
+    const uploadTokenImage = async (png: Blob): Promise<string | null> => {
+      if (get().status !== 'open' || !sync) {
+        set((s) => addToast(s, 'Sem conexão. Aguarde reconectar'))
+        return null
+      }
+      try {
+        return await uploadAsset(tableId, png)
+      } catch (err) {
+        set((s) => addToast(s, uploadErrorText(err).text))
+        return null
+      }
     }
 
     const selectContext = (s: TableStoreState): SelectContext | null => {
@@ -490,6 +512,39 @@ export function createTableStore(
       },
       deleteDraft(id) {
         sendDraft((reqId) => ({ t: 'draftDelete', reqId, id }))
+      },
+      async createToken(png, frame) {
+        const assetKey = await uploadTokenImage(png)
+        return assetKey !== null && sendDraft((reqId) => ({ t: 'tokenAdd', reqId, assetKey, frame }), 'k')
+      },
+      async addTokenVariant(tokenId, png) {
+        const assetKey = await uploadTokenImage(png)
+        return assetKey !== null && sendDraft((reqId) => ({ t: 'tokenVariantAdd', reqId, tokenId, assetKey }), 'k')
+      },
+      deleteTokenVariant(tokenId, variantId) {
+        sendDraft((reqId) => ({ t: 'tokenVariantDelete', reqId, tokenId, variantId }), 'k')
+      },
+      deleteToken(tokenId) {
+        sendDraft((reqId) => ({ t: 'tokenDelete', reqId, tokenId }), 'k')
+      },
+      placeToken(tokenId, at) {
+        const s = get()
+        const entry = s.tokens.find((t) => t.id === tokenId)
+        if (!entry) return
+        const layerId = s.activeLayerId
+        const side = s.settings.grid.size
+        const box = { x: at.x - side / 2, y: at.y - side / 2, width: side, height: side }
+        const placed = s.settings.grid.snap ? snapToGrid(box, side) : box
+        const variants = entry.variants.map((v) => v.assetKey)
+        actions.submit({
+          kind: 'create',
+          object: { id: nanoid(), type: 'image', layerId, assetKey: variants[0]!, token: { ref: entry.id, variants }, ...placed, rotation: 0, zIndex: actions.nextZ(layerId) },
+        })
+      },
+      setTokenVariant(objectId, assetKey) {
+        const o = get().objects[objectId]
+        if (!o || o.type !== 'image' || !o.token || o.assetKey === assetKey) return
+        actions.submit({ kind: 'update', id: objectId, patch: { assetKey } })
       },
       setDiceConfig(config) {
         set({ diceConfig: normalizeDiceConfig(config) })

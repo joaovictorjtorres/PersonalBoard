@@ -23,6 +23,8 @@ import {
   type ServerMessage,
   type TableObject,
   DRAFT_LIMIT,
+  TOKEN_LIMIT,
+  TOKEN_VARIANT_LIMIT,
   type DraftRejectReason,
 } from '@mesa/shared'
 import type { ConnStatus } from '../sync/SyncClient'
@@ -536,6 +538,7 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
         chatPending: {},
         drafts: snap.drafts ?? [],
         draftPending: {},
+        tokens: snap.tokens ?? [],
         confirmedTurns: snap.turns ?? defaultTurns(),
         activeLayerId,
         selectedId: s.selectedId && objects[s.selectedId] ? s.selectedId : null,
@@ -782,6 +785,15 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
       return { ...s, drafts }
     }
 
+    case 'token': {
+      const i = s.tokens.findIndex((t) => t.id === msg.entry.id)
+      const tokens = i >= 0 ? s.tokens.map((t, j) => (j === i ? msg.entry : t)) : [...s.tokens, msg.entry]
+      return { ...s, tokens }
+    }
+
+    case 'tokenRemoved':
+      return { ...s, tokens: s.tokens.filter((t) => t.id !== msg.id) }
+
     case 'draftRemoved':
       return { ...s, drafts: s.drafts.filter((d) => d.id !== msg.id) }
 
@@ -789,12 +801,15 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
       return { ...s, draftPending: omit(s.draftPending, msg.reqId) }
 
     case 'draftReject':
-      return addToast({ ...s, draftPending: omit(s.draftPending, msg.reqId) }, draftRejectText(msg.reason))
+      return addToast({ ...s, draftPending: omit(s.draftPending, msg.reqId) }, draftRejectText(msg.reason, msg.reqId.startsWith('k_')))
   }
 }
 
-export function draftRejectText(reason: DraftRejectReason): string {
+/** `token`: pedido da biblioteca de tokens (reqId começa com k_). */
+export function draftRejectText(reason: DraftRejectReason, token = false): string {
+  if (reason === 'tokens_full') return `Limite de ${TOKEN_LIMIT} tokens`
+  if (reason === 'variants_full') return `Limite de ${TOKEN_VARIANT_LIMIT} variações`
   if (reason === 'full') return `Rascunho cheio (${DRAFT_LIMIT} notas). Apague alguma.`
   if (reason === 'rate_limited') return 'Devagar…'
-  return 'Não foi possível salvar a nota'
+  return token ? 'Não foi possível salvar o token' : 'Não foi possível salvar a nota'
 }
