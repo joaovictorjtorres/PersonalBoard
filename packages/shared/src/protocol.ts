@@ -9,6 +9,7 @@ import {
   type ChatRejectReason,
 } from './chat'
 import { RollRequestSchema } from './dice'
+import { DraftBodySchema, type DraftEntry, type DraftRejectReason } from './draft'
 import {
   ColorSchema,
   IdSchema,
@@ -220,9 +221,13 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
       preset: z.array(z.number().int().nullable()).max(DICE_MAX_COUNT).optional().catch(undefined),
     })
     .refine((m) => !m.secret || m.channel === 'table', 'secret roll only on the table channel'),
+  z.object({ t: z.literal('draftAdd'), reqId: ReqIdSchema, body: DraftBodySchema }),
+  z.object({ t: z.literal('draftEdit'), reqId: ReqIdSchema, id: IdSchema, text: ChatTextSchema }),
+  z.object({ t: z.literal('draftDelete'), reqId: ReqIdSchema, id: IdSchema }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessageSchema>
 export type ChatMessage = Extract<ClientMessage, { t: 'chatSend' | 'chatImage' | 'roll' }>
+export type DraftMessage = Extract<ClientMessage, { t: 'draftAdd' | 'draftEdit' | 'draftDelete' }>
 
 /** `opId` de uma mensagem `{ t: 'op' }` que falhou no schema, para responder `reject invalid`. */
 export function readOpId(json: unknown): string | null {
@@ -262,6 +267,8 @@ export interface Snapshot {
   chat: ChatEntry[]
   /** Ordem de turnos, igual para todos. O servidor sempre envia; ausente = padrão (fixtures antigas). */
   turns?: Turns
+  /** Notas do rascunho de quem recebe (só as próprias). Ausente = nenhuma (fixtures antigas). */
+  drafts?: DraftEntry[]
 }
 
 /** Motivos de `error` (o servidor fecha a conexão logo depois). */
@@ -296,6 +303,20 @@ export type ServerMessage =
   | { t: 'chat'; channel: ChatChannel; entry: ChatEntry }
   | { t: 'chatAck'; reqId: string }
   | { t: 'chatReject'; reqId: string; reason: ChatRejectReason }
+  /** Rascunho: só as sessões do dono recebem. `draft` cria ou substitui pelo id. */
+  | { t: 'draft'; entry: DraftEntry }
+  | { t: 'draftRemoved'; id: string }
+  | { t: 'draftAck'; reqId: string }
+  | { t: 'draftReject'; reqId: string; reason: DraftRejectReason }
   | { t: 'error'; reason: ServerErrorReason }
   /** O mestre renomeou a mesa na página local. */
   | { t: 'tableRenamed'; name: string }
+
+const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete'])
+
+/** `reqId` de uma mensagem do rascunho que falhou no schema, para responder `draftReject invalid`. */
+export function readDraftReqId(json: unknown): string | null {
+  if (typeof json !== 'object' || json === null) return null
+  const { t, reqId } = json as { t?: unknown; reqId?: unknown }
+  return DRAFT_MESSAGE_TYPES.has(t) && typeof reqId === 'string' && reqId.length >= 1 && reqId.length <= 64 ? reqId : null
+}

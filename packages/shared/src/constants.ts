@@ -67,3 +67,4 @@ export const INITIATIVE_MAX = 999
 // Seleção em área
 /** Máximo de sub-ações num lote (`batch`). */
 export const BATCH_MAX = 200
+export const DRAFT_LIMIT = 300

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readOpId } from '../src'
+import { BATCH_MAX, ClientMessageSchema, ObjectPatchSchema, OpSchema, RULER_MAX_POINTS, TableObjectSchema, isObjectOp, isTurnOp, readChatReqId, readDraftReqId, readOpId, DRAFT_LIMIT } from '../src'
 
 const uuid = '3f1c2b9e-8a4d-4c1e-9b7a-2d5e6f708192'
 const image = {
@@ -293,5 +293,37 @@ describe('presença do arrasto em grupo', () => {
     expect(ok({ kind: 'groupDragEnd' })).toBe(true)
     expect(ok({ kind: 'groupDrag', x: 1, y: 2, width: 3, height: 4, layerIds: [] })).toBe(false)
     expect(ok({ kind: 'groupDrag', x: 1, y: 2, width: -3, height: 4, layerIds: ['tokens'] })).toBe(false)
+  })
+})
+
+describe('mensagens do rascunho', () => {
+  const key = 'b'.repeat(64)
+  const ok = (m: unknown) => ClientMessageSchema.safeParse(m).success
+
+  it('draftAdd aceita texto (aparado) e imagem; recusa texto vazio ou longo e chave inválida', () => {
+    expect(ClientMessageSchema.parse({ t: 'draftAdd', reqId: 'd1', body: { kind: 'text', text: '  oi ' } })).toEqual({
+      t: 'draftAdd', reqId: 'd1', body: { kind: 'text', text: 'oi' },
+    })
+    expect(ok({ t: 'draftAdd', reqId: 'd1', body: { kind: 'image', assetKey: key, width: 10, height: 20 } })).toBe(true)
+    expect(ok({ t: 'draftAdd', reqId: 'd1', body: { kind: 'text', text: '   ' } })).toBe(false)
+    expect(ok({ t: 'draftAdd', reqId: 'd1', body: { kind: 'text', text: 'x'.repeat(501) } })).toBe(false)
+    expect(ok({ t: 'draftAdd', reqId: 'd1', body: { kind: 'image', assetKey: 'x', width: 10, height: 20 } })).toBe(false)
+  })
+
+  it('draftEdit e draftDelete exigem id válido; edição só com texto', () => {
+    expect(ok({ t: 'draftEdit', reqId: 'd1', id: 'n_1', text: 'novo' })).toBe(true)
+    expect(ok({ t: 'draftEdit', reqId: 'd1', id: 'n 1', text: 'novo' })).toBe(false)
+    expect(ok({ t: 'draftEdit', reqId: 'd1', id: 'n_1', text: '' })).toBe(false)
+    expect(ok({ t: 'draftDelete', reqId: 'd1', id: 'n_1' })).toBe(true)
+    expect(ok({ t: 'draftDelete', reqId: 'd1', id: '' })).toBe(false)
+  })
+
+  it('readDraftReqId devolve o reqId das três mensagens do rascunho e null nas outras', () => {
+    expect(readDraftReqId({ t: 'draftAdd', reqId: 'r1' })).toBe('r1')
+    expect(readDraftReqId({ t: 'draftEdit', reqId: 'r2' })).toBe('r2')
+    expect(readDraftReqId({ t: 'draftDelete', reqId: 'r3' })).toBe('r3')
+    expect(readDraftReqId({ t: 'chatSend', reqId: 'r4' })).toBeNull()
+    expect(readDraftReqId({ t: 'draftAdd' })).toBeNull()
+    expect(DRAFT_LIMIT).toBe(300)
   })
 })
