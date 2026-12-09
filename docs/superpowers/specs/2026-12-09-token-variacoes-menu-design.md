@@ -23,11 +23,10 @@ No menu do botão direito de um token na aba Tokens, mostrar todas as variaçõe
     - Renomear: o nome vira um campo de texto na própria linha. Enter salva, Esc cancela. Máximo de 32 caracteres. Vazio volta a "Variação N".
     - Excluir variação: confirmação "Excluir a variação '<nome>'?". Excluir a 1 faz a 2 virar a original. Não aparece quando só resta uma imagem.
 - "Apagar token" pede confirmação: "Apagar o token? Os que já estão no mapa continuam lá."
-- Menu do token no mapa (`ObjectContextMenu`): o title da miniatura de cada variação mostra "N · <nome>".
 
 ## Fora do escopo
 
-- Renomear ou reordenar pelo menu do token no mapa.
+- Qualquer mudança no menu do token no mapa (`ObjectContextMenu`): nada de nome ao passar o mouse; ele continua como está.
 - Reordenar os tokens da lista.
 
 ## Restrições
@@ -45,7 +44,7 @@ No menu do botão direito de um token na aba Tokens, mostrar todas as variaçõe
 
 ## Para quem for implementar
 
-- O nome entra em `TokenVariant` como `name?: string` (máx. 32). Os objetos do mapa só guardam as chaves das imagens. O nome chega ao `ObjectContextMenu` pela biblioteca do dono (`tokens` no estado), e jogadores que não são donos veem só o número.
+- O nome entra em `TokenVariant` como `name?: string` (máx. 32). O nome só aparece no menu da aba Tokens.
 - Mensagens novas, no mesmo padrão de `tokenVariantDelete`: `tokenVariantsReorder { reqId, tokenId, order: string[] }` e `tokenVariantRename { reqId, tokenId, variantId, name }`.
 - Confirmação com `askConfirm` (`ui/confirm.ts`).
 - Arrastar com HTML5 drag and drop dentro do menu. Arrastar não pode fechar o menu.

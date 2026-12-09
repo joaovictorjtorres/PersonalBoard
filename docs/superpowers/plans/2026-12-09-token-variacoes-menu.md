@@ -15,7 +15,6 @@
 - `TOKEN_VARIANT_NAME_MAX = 32`. O nome é guardado sem espaços nas pontas; nome vazio remove o campo `name`.
 - Rótulo sem nome: `Variação N` (N = posição, começando em 1).
 - Textos: `Excluir a variação '<rótulo>'?` e `Apagar o token? Os que já estão no mapa continuam lá.`. Botões: `Excluir` e `Apagar`, ambos com `danger: true`.
-- Menu do mapa: title da miniatura `N · <rótulo>` quando o token é da minha biblioteca; senão só `Variação N` (como hoje).
 - Ícones: `GripVertical` (alça ⠿) e `EllipsisVertical` (⋮) do lucide-react.
 - Mensagens novas usam o reqId `k_` (`sendDraft(..., 'k')`), contam no limite de taxa da biblioteca e respondem `draftAck`/`draftReject`.
 - Ambiente: memória "PersonalBoard: ambiente". Push só quando o usuário pedir.
@@ -82,7 +81,7 @@ git commit -m "feat(tokens): servidor reordena e renomeia variações"
 
 **Files:**
 - Create: `apps/web/src/ui/chat/tokenMenu.ts`
-- Modify: `apps/web/src/store/tableStore.ts` (interface ~linha 107 e ações perto da 525), `apps/web/src/ui/chat/TokensPanel.tsx` (`TokenMenu` e o "Apagar token"), `apps/web/src/ui/ObjectContextMenu.tsx:70-78`, `apps/web/src/styles.css`
+- Modify: `apps/web/src/store/tableStore.ts` (interface ~linha 107 e ações perto da 525), `apps/web/src/ui/chat/TokensPanel.tsx` (`TokenMenu` e o "Apagar token"), `apps/web/src/styles.css`
 - Test: `apps/web/test/token-menu.test.ts`, `apps/web/test/tokens.test.ts`, `e2e/table.spec.ts`
 
 **Interfaces:**
@@ -130,7 +129,6 @@ Ordem: "Adicionar variação"; uma linha por variação (`role="menuitem"`, `ari
   - "Excluir variação": só aparece quando há mais de uma. Chama `askConfirm(variantDeleteConfirm(label))` e, se confirmar, `deleteTokenVariant`.
 - **"Apagar token":** chama `askConfirm(TOKEN_DELETE_CONFIRM)` e, se confirmar, `deleteToken`. O menu fecha ao abrir a confirmação.
 
-No `ObjectContextMenu`, ler `s.tokens` e achar a entrada `object.token.ref`. Se for minha, o title de cada miniatura vira `${i + 1} · ${variantLabel(...)}`; senão, `Variação ${i + 1}`.
 
 - [ ] **Step 6: e2e**
 
