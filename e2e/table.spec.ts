@@ -2038,10 +2038,40 @@ test('menu do dado com campos opcionais', async ({ browser, page }) => {
 
   await gm.getByRole('button', { name: DICE_BUTTON }).click()
   await expect(chatEntries(ana)).toHaveCount(2)
-  const [a, b] = await chatEntries(ana).evaluateAll((els) => els.map((e) => e.innerHTML.replace(/\d+/g, '#')))
+  const [a, b] = await chatEntries(ana).evaluateAll((els) => els.map((e) => e.innerHTML.replace(/<span[^>]*>/g, '<span>').replace(/\d+/g, '#')))
   expect(a).toBe(b)
 
   await ana.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
   await expect(ana.getByRole('dialog', { name: 'Rolar dados' })).toBeVisible()
   await expect(ana.getByLabel('Valor 1')).toHaveCount(0)
+})
+
+test('Enter com o menu do dado aberto rola, igual ao botão Rolar (inclusive com o campo de quantidade em foco)', async ({ browser, page }) => {
+  const { tableId, gmSecret, playerKey } = await newTable(page)
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+  const modal = ana.getByRole('dialog', { name: 'Rolar dados' })
+
+  // Abriu e apertou Enter direto.
+  await ana.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
+  await expect(modal).toBeVisible()
+  await ana.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(chatEntries(gm).last()).toContainText('Ana rolou 1d20')
+
+  // Depois de clicar num dado (foco no botão d6).
+  await ana.getByRole('button', { name: DICE_BUTTON }).click({ button: 'right' })
+  await modal.getByRole('button', { name: 'd6', exact: true }).click()
+  await ana.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(chatEntries(gm)).toHaveCount(2)
+  await expect(chatEntries(gm).last()).toContainText('Ana rolou 1d6')
+
+  // Digitando a quantidade: Enter usa o valor digitado.
+  await ana.getByRole('button', { name: 'Rolar 1d6 (botão direito: mais opções)' }).click({ button: 'right' })
+  await modal.getByLabel('Quantidade', { exact: true }).fill('3')
+  await ana.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(chatEntries(gm)).toHaveCount(3)
+  await expect(chatEntries(gm).last()).toContainText('Ana rolou 3d6')
 })

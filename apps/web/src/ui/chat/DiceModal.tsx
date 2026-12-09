@@ -1,8 +1,8 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { DICE_MAX_BONUS, DICE_MAX_COUNT, DIE_SIDES, presetAllowed, type RollMode } from '@mesa/shared'
 import { toRollRequest, type DiceConfig } from '../../lib/dice-config'
-import { useTable, useTableActions } from '../../store/context'
+import { useTable, useTableActions, useTableStore } from '../../store/context'
 import { OverlayPortal } from '../OverlayPortal'
 import { floatingStyle, useDismiss } from '../useDismiss'
 
@@ -19,21 +19,35 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
   useDismiss(ref, onClose)
   const onTable = useTable((s) => s.chatView === 'table')
   const actions = useTableActions()
+  const store = useTableStore()
   // A configuração fica na memória da aba (o clique no dado usa a mesma); recarregar volta ao padrão.
   const config = useTable((s) => s.diceConfig)
   const extra = useTable((s) => (s.self ? presetAllowed(s.self.role, s.self.nickname) : false))
   const [values, setValues] = useState<(number | null)[]>([])
   const update = (patch: Partial<DiceConfig>) => actions.setDiceConfig({ ...config, ...patch })
-  const n = config.mode === 'normal' ? config.count : 2
-  // valor maior que as faces (trocou de dado depois de digitar) vira aleatório
-  const preset = Array.from({ length: n }, (_, i) => {
-    const v = values[i]
-    return v != null && v <= config.die ? v : null
-  })
+  const presetFor = (c: DiceConfig) =>
+    Array.from({ length: c.mode === 'normal' ? c.count : 2 }, (_, i) => {
+      // valor maior que as faces (trocou de dado depois de digitar) vira aleatório
+      const v = values[i]
+      return v != null && v <= c.die ? v : null
+    })
+  const preset = presetFor(config)
 
+  // Lê a configuração do store na hora: o Enter num campo numérico confirma o valor (blur) antes de rolar.
   const roll = () => {
-    actions.sendRoll(toRollRequest(config), onTable && config.secret, preset.some((v) => v !== null) ? preset : undefined)
+    const c = store.getState().diceConfig
+    const p = presetFor(c)
+    actions.sendRoll(toRollRequest(c), onTable && c.secret, p.some((v) => v !== null) ? p : undefined)
     onClose()
+  }
+
+  // Foco no painel ao abrir: Enter rola de qualquer lugar dele, igual ao botão Rolar.
+  useEffect(() => ref.current?.focus(), [])
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    if (e.target instanceof HTMLInputElement) e.target.blur()
+    roll()
   }
 
   return (
@@ -43,6 +57,8 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
       className="panel popover floating dice-modal"
       role="dialog"
       aria-label="Rolar dados"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
       style={floatingStyle(x - 300, y - 360, 280)}
     >
       <div className="field">
@@ -69,9 +85,6 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
             min={1}
             max={DICE_MAX_COUNT}
             defaultValue={config.count}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
             onBlur={(e) => update({ count: e.currentTarget.valueAsNumber })}
           />
           <button
@@ -98,9 +111,6 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
             max={DICE_MAX_BONUS}
             step={1}
             defaultValue={config.bonus}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
             onBlur={(e) => update({ bonus: e.currentTarget.valueAsNumber })}
           />
           <button aria-label="Mais um de bônus" disabled={config.bonus >= DICE_MAX_BONUS} onClick={() => update({ bonus: config.bonus + 1 })}>
@@ -133,7 +143,7 @@ export function DiceModal({ x, y, onClose }: { x: number; y: number; onClose: ()
 
       {extra && (
         <Suspense fallback={null}>
-          <DiceExtra die={config.die} n={n} value={preset} onChange={setValues} />
+          <DiceExtra die={config.die} n={preset.length} value={preset} onChange={setValues} />
         </Suspense>
       )}
 

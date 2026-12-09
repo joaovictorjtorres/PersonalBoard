@@ -212,3 +212,4 @@ a.button.primary { background: #4363d8; border-color: #4363d8; color: #fff; }
 a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e6; border-color: #5272e6; }
 .copy-fallback { flex: 1 1 100%; min-width: 0; }
 .muted { color: #9aa0aa; margin: 0; }
+.dice-modal:focus { outline: none; }
