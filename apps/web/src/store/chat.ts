@@ -20,8 +20,9 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return rest
 }
 
-/** Aba do chat à vista: 'table', o clientId escolhido em Privado, ou null (Privado sem ninguém escolhido). */
+/** Conversa à vista: 'table', o clientId escolhido em Privado, ou null (Privado sem ninguém escolhido, ou Rascunho). */
 export function activeTab(s: Pick<TableState, 'chatView' | 'chatPeer'>): ChatTab | null {
+  if (s.chatView === 'draft') return null
   return s.chatView === 'table' ? 'table' : s.chatPeer
 }
 

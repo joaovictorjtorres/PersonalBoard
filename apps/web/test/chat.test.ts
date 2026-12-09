@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LAYERS, DEFAULT_SETTINGS, type ChatEntry, type Member, type ServerMessage } from '@mesa/shared'
-import { clearDm, openDmTab, privateUnread, selectChatView, selectDmPeer, setChatOpen } from '../src/store/chat'
+import { activeTab, clearDm, openDmTab, privateUnread, selectChatView, selectDmPeer, setChatOpen } from '../src/store/chat'
 import { reduceServer } from '../src/store/reducers'
 import { makeInitialState, type TableState } from '../src/store/state'
 
@@ -107,5 +107,19 @@ describe('não lidas de quem saiu da mesa', () => {
     let s = receive(joined(), { dm: 'bia' }, msg('d1'))
     s = receive(s, { dm: 'fantasma' }, msg('d2', 'fantasma'))
     expect(privateUnread(s)).toBe(1)
+  })
+})
+
+describe('chat com a aba Rascunho à vista', () => {
+  it('mensagem privada conta não lida mesmo com uma pessoa escolhida antes em Privado; abrir o Rascunho não zera', () => {
+    let s = receive(openDmTab(joined(), 'bia'), { dm: 'bia' }, msg('d0'))
+    s = selectChatView(setChatOpen(s, true), 'private')
+    s = receive(selectChatView(s, 'table'), { dm: 'bia' }, msg('d1'))
+    expect(s.chatUnread.bia).toBe(1)
+    s = selectChatView(s, 'draft')
+    expect(s.chatUnread.bia).toBe(1)
+    s = receive(s, { dm: 'bia' }, msg('d2'))
+    expect(s.chatUnread.bia).toBe(2)
+    expect(activeTab(s)).toBeNull()
   })
 })
