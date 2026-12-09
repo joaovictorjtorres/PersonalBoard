@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Dices, ImagePlus, MessageSquare, X } from 'lucide-react'
+import { Dices, ImagePlus, MessageSquare, Trash2 } from 'lucide-react'
 import { CHAT_TEXT_MAX, type ChatEntry, type RollRequest } from '@mesa/shared'
-import type { ChatTab } from '../../store/chat'
+import { activeTab, privateUnread, type ChatTab } from '../../store/chat'
 import { useTable, useTableActions } from '../../store/context'
 import { MemberMenu } from '../MemberMenu'
 import { memberMenuOptions } from '../memberMenuOptions'
@@ -15,11 +15,14 @@ const D20: RollRequest = { die: 20, count: 1, bonus: 0, mode: 'normal' }
 
 export function ChatPanel() {
   const open = useTable((s) => s.chatOpen)
-  const active = useTable((s) => s.chatActive)
-  const tabs = useTable((s) => s.chatTabs)
+  const view = useTable((s) => s.chatView)
+  const peer = useTable((s) => s.chatPeer)
   const unread = useTable((s) => s.chatUnread)
   const members = useTable((s) => s.members)
-  const entries = useTable((s) => (s.chatActive === 'table' ? s.chatTable : (s.chatDms[s.chatActive] ?? EMPTY)))
+  const entries = useTable((s) => {
+    const tab = activeTab(s)
+    return tab === 'table' ? s.chatTable : tab ? (s.chatDms[tab] ?? EMPTY) : EMPTY
+  })
   const actions = useTableActions()
   const [text, setText] = useState('')
   const [dice, setDice] = useState<{ x: number; y: number } | null>(null)
@@ -32,11 +35,20 @@ export function ChatPanel() {
   const closeMemberMenu = useCallback(() => setMemberMenu(null), [])
   const isGm = useTable((s) => s.self?.role === 'gm')
   const totalUnread = Object.values(unread).reduce((sum, n) => sum + n, 0)
-  const tabName = (tab: ChatTab) => (tab === 'table' ? 'Mesa' : (members[tab]?.nickname ?? 'Conversa'))
+  const tabName = (tab: ChatTab) => (tab === 'table' ? 'Mesa' : tab ? (members[tab]?.nickname ?? 'Conversa') : 'Privado')
+  const selfId = useTable((s) => s.self?.clientId)
+  const active: ChatTab = useTable((s) => activeTab(s) ?? '')
+  const tableUnread = unread.table ?? 0
+  const dmUnread = privateUnread({ chatUnread: unread })
+  // Online primeiro, depois por nome; sem eu mesmo.
+  const peers = Object.values(members)
+    .filter((m) => m.clientId !== selfId)
+    .sort((a, b) => Number(b.online) - Number(a.online) || a.nickname.localeCompare(b.nickname))
+  const peerName = peer ? (members[peer]?.nickname ?? 'Conversa') : ''
+  const needsPeer = view === 'private' && (!peer || !members[peer])
 
   // Mostra o fim da conversa ao abrir/trocar de aba; em novas mensagens, só se já estava perto do fim
   // (ou se a nova mensagem é minha), para não tirar quem está lendo o histórico.
-  const selfId = useTable((s) => s.self?.clientId)
   const lastSeen = useRef<{ tab: ChatTab; open: boolean; count: number }>({ tab: active, open, count: 0 })
   const wasNearBottom = useRef(true)
   useEffect(() => {
@@ -92,33 +104,59 @@ export function ChatPanel() {
       {open && (
         <>
           <div className="chat-tabs" role="tablist" aria-label="Conversas">
-            {['table', ...tabs].map((tab) => {
-              const count = unread[tab] ?? 0
-              return (
-                <div key={tab} className="chat-tab">
-                  <button role="tab" aria-selected={active === tab} onClick={() => actions.selectChatTab(tab)}>
-                    {tabName(tab)}
-                    {count > 0 && (
-                      <span className="badge" aria-label={`${count} não lidas`}>
-                        {count}
-                      </span>
-                    )}
-                  </button>
-                  {tab !== 'table' && (
-                    <button
-                      className="icon-button chat-tab-close"
-                      aria-label={`Fechar conversa com ${tabName(tab)}`}
-                      title="Fechar (apaga a conversa)"
-                      onClick={() => actions.closeDm(tab)}
-                    >
-                      <X size={12} aria-hidden />
-                    </button>
-                  )}
-                </div>
-              )
-            })}
+            <button role="tab" aria-selected={view === 'table'} onClick={() => actions.selectChatView('table')}>
+              Mesa
+              {tableUnread > 0 && (
+                <span className="badge" aria-label={`${tableUnread} não lidas`}>
+                  {tableUnread}
+                </span>
+              )}
+            </button>
+            <button role="tab" aria-selected={view === 'private'} onClick={() => actions.selectChatView('private')}>
+              Privado
+              {dmUnread > 0 && (
+                <span className="badge" aria-label={`${dmUnread} não lidas`}>
+                  {dmUnread}
+                </span>
+              )}
+            </button>
           </div>
 
+          {view === 'private' && (
+            <div className="chat-peer">
+              <label>
+                Para:{' '}
+                <select
+                  aria-label="Para"
+                  value={peer ?? ''}
+                  onChange={(e) => actions.selectDmPeer(e.target.value || null)}
+                >
+                  <option value="">Escolha…</option>
+                  {peers.map((m) => {
+                    const count = unread[m.clientId] ?? 0
+                    return (
+                      <option key={m.clientId} value={m.clientId}>
+                        {count > 0 ? `${m.nickname} (${count})` : m.nickname}
+                      </option>
+                    )
+                  })}
+                </select>
+              </label>
+              {peer && entries.length > 0 && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Apagar conversa com ${peerName}`}
+                  title="Apagar conversa (não há cópia no servidor)"
+                  onClick={() => actions.clearDm(peer)}
+                >
+                  <Trash2 size={14} aria-hidden />
+                </button>
+              )}
+            </div>
+          )}
+
+          {needsPeer && <p className="chat-empty">Escolha para quem enviar</p>}
           <ol
             ref={listRef}
             onScroll={(e) => {
@@ -152,6 +190,7 @@ export function ChatPanel() {
           >
             <input
               aria-label="Mensagem"
+              disabled={needsPeer}
               value={text}
               maxLength={CHAT_TEXT_MAX}
               placeholder="Mensagem ou /r 1d20+3"
