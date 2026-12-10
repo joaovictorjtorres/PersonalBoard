@@ -118,3 +118,39 @@ test('soundboard: mestre organiza, Ana toca e envia na pasta dela, Bia só ajust
   await expect(gm.getByRole('button', { name: 'Espadada', exact: true })).toBeVisible()
   await expect(ana.getByRole('button', { name: 'Espadada', exact: true })).toHaveCount(0)
 })
+
+test('janela Sons nasce ao lado do botão, sem Minimizar; abas e pastas têm largura fixa', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const { tableId, gmSecret, playerKey } = await newTable(await (await browser.newContext()).newPage())
+  const gm = await open(browser, `/t/${tableId}?debug=1#gm=${gmSecret}`, 'Mestre')
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+
+  // primeira abertura: colada à direita do botão, 12 px de espaço, topo alinhado
+  const button = gm.getByRole('button', { name: 'Sons' })
+  const b = (await button.boundingBox())!
+  await button.click()
+  const w = (await panel(gm).boundingBox())!
+  expect(Math.abs(w.x - (b.x + b.width + 12))).toBeLessThanOrEqual(1)
+  expect(Math.abs(w.y - b.y)).toBeLessThanOrEqual(1)
+  await expect(panel(gm).getByRole('button', { name: 'Minimizar' })).toHaveCount(0)
+
+  // pasta com 12 caracteres: a aba tem a mesma largura da Todos
+  await gm.getByRole('button', { name: '+ pasta' }).click()
+  await expect(gm.getByLabel('Nome da pasta')).toHaveAttribute('maxlength', '12')
+  await gm.getByLabel('Nome da pasta').fill('MMMMMMMMMMMM')
+  await gm.keyboard.press('Enter')
+  const folder = gm.getByRole('tab', { name: 'MMMMMMMMMMMM' })
+  await expect(folder).toBeVisible()
+  const todos = (await gm.getByRole('tab', { name: 'Todos' }).boundingBox())!
+  const wide = (await folder.boundingBox())!
+  expect(wide.width).toBe(todos.width)
+
+  // mensagens não lidas não mudam a largura das abas da conversa
+  await ana.getByRole('tab', { name: /^Privado/ }).click()
+  const widths = () => ana.getByRole('tab').evaluateAll((els) => els.filter((e) => /^(Mesa|Privado|Rascunho)/.test(e.textContent ?? '')).map((e) => e.getBoundingClientRect().width))
+  const before = await widths()
+  await gm.getByLabel('Mensagem', { exact: true }).fill('oi')
+  await gm.getByLabel('Mensagem', { exact: true }).press('Enter')
+  await expect(ana.getByLabel(/não lidas/)).toBeVisible()
+  expect(await widths()).toEqual(before)
+})

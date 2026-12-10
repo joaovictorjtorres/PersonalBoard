@@ -81,6 +81,7 @@ export const TOKEN_FRAME_MAX = 24
 export const SOUND_LIMIT = 300
 export const SOUND_FOLDER_LIMIT = 30
 export const SOUND_NAME_MAX = 40
+export const SOUND_FOLDER_NAME_MAX = 12
 export const SOUNDS_PER_PAGE = 20
 export const SOUND_MAX_SECONDS = 30
 export const SOUND_BLOCK_MS = 5000

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS, SOUND_NAME_MAX, TOKEN_VARIANT_NAME_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
+import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS, SOUND_FOLDER_NAME_MAX, SOUND_NAME_MAX, TOKEN_VARIANT_NAME_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
 import {
   ChatChannelSchema,
   ChatImageSideSchema,
@@ -197,6 +197,7 @@ export type HelloMessage = z.infer<typeof HelloSchema>
 
 const ReqIdSchema = z.string().min(1).max(64)
 const SoundNameSchema = z.string().trim().min(1).max(SOUND_NAME_MAX)
+const SoundFolderNameSchema = z.string().trim().min(1).max(SOUND_FOLDER_NAME_MAX)
 const SoundVolumeSchema = z.number().int().min(0).max(100)
 
 export const ClientMessageSchema = z.discriminatedUnion('t', [
@@ -237,8 +238,8 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('soundAdd'), reqId: ReqIdSchema, assetKey: z.string().regex(ASSET_KEY_RE), name: SoundNameSchema, folderId: IdSchema.optional() }),
   z.object({ t: z.literal('soundUpdate'), reqId: ReqIdSchema, soundId: IdSchema, name: SoundNameSchema.optional(), volume: SoundVolumeSchema.optional() }),
   z.object({ t: z.literal('soundDelete'), reqId: ReqIdSchema, soundId: IdSchema }),
-  z.object({ t: z.literal('folderAdd'), reqId: ReqIdSchema, name: SoundNameSchema }),
-  z.object({ t: z.literal('folderUpdate'), reqId: ReqIdSchema, folderId: IdSchema, name: SoundNameSchema.optional(), access: z.array(IdSchema).max(100).optional() }),
+  z.object({ t: z.literal('folderAdd'), reqId: ReqIdSchema, name: SoundFolderNameSchema }),
+  z.object({ t: z.literal('folderUpdate'), reqId: ReqIdSchema, folderId: IdSchema, name: SoundFolderNameSchema.optional(), access: z.array(IdSchema).max(100).optional() }),
   z.object({ t: z.literal('folderDelete'), reqId: ReqIdSchema, folderId: IdSchema }),
   z.object({ t: z.literal('folderSound'), reqId: ReqIdSchema, folderId: IdSchema, soundId: IdSchema, inFolder: z.boolean() }),
   z.object({ t: z.literal('soundPlay'), soundId: IdSchema }),

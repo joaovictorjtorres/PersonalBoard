@@ -92,7 +92,7 @@ export function TurnCard({ entry, index, current, isGm, full }: TurnCardProps) {
       ) : (
         <span
           className={`turn-name${isGm ? ' editable' : ''}`}
-          title={isGm ? 'Clique para editar o nome' : entry.name}
+          title={isGm ? `${entry.name} (clique para editar)` : entry.name}
           {...(isGm && editableProps(() => setEditing('name')))}
         >
           {entry.name}

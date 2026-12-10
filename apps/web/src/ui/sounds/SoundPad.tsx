@@ -57,7 +57,7 @@ export function SoundPad({ sound, pulse, disabled, renaming, onPlay, onMenu, onR
         onMenu(e.clientX, e.clientY)
       }}
     >
-      {sound.name}
+      <span className="sound-pad-name">{sound.name}</span>
     </button>
   )
 }

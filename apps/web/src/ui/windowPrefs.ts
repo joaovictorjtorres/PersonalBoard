@@ -31,13 +31,26 @@ export function writeWindowPrefs(key: string, prefs: WindowPrefs): void {
   }
 }
 
-export function defaultWindowPosition(
-  viewportWidth: number,
+export function defaultWindowPosition(viewportWidth: number, width: number): { x: number; y: number } {
+  return { x: Math.max(8, Math.round((viewportWidth - width) / 2)), y: WINDOW_TOP }
+}
+
+/** Espaço entre o botão e a janela: o mesmo dos menus do lápis (.popover-bridge). */
+export const ANCHOR_GAP = 12
+/** Altura mínima da janela que deve ficar visível (o cabeçalho). */
+const ANCHOR_MIN_HEIGHT = 40
+
+/** Colada à direita do botão, topo alinhado, presa dentro da tela. */
+export function anchoredWindowPosition(
+  button: { right: number; top: number },
   width: number,
-  align: 'center' | 'right' = 'center',
+  viewport: { width: number; height: number },
 ): { x: number; y: number } {
-  const x = align === 'right' ? viewportWidth - width - 16 : Math.round((viewportWidth - width) / 2)
-  return { x: Math.max(8, x), y: WINDOW_TOP }
+  return clampPosition(
+    { x: button.right + ANCHOR_GAP, y: button.top },
+    { width: Math.min(width, viewport.width), height: ANCHOR_MIN_HEIGHT },
+    viewport,
+  )
 }
 
 /** Mantém `size` (largura da janela, altura do cabeçalho) dentro da tela. */

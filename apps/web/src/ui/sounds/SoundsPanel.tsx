@@ -4,11 +4,19 @@ import type { SoundEntry } from '@mesa/shared'
 import { useTable, useTableActions } from '../../store/context'
 import { pageSlice, soundsInFolder } from '../../lib/soundFile'
 import { FloatingWindow } from '../FloatingWindow'
+import { anchoredWindowPosition } from '../windowPrefs'
 import { FolderMenu } from './FolderMenu'
 import { SoundMenu, canOpenSoundMenu } from './SoundMenu'
 import { SoundPad } from './SoundPad'
 import { ALL_TAB, SoundTabs } from './SoundTabs'
 import { SOUNDS_WINDOW_WIDTH, soundsWindowKey, useSoundsOpen } from './soundsPrefs'
+
+/** Primeira abertura: colada à direita do botão Sons da barra (sem botão, abre no centro). */
+function soundsButtonPosition(): { x: number; y: number } | null {
+  const button = document.querySelector('button[aria-label="Sons"]')
+  if (!button) return null
+  return anchoredWindowPosition(button.getBoundingClientRect(), SOUNDS_WINDOW_WIDTH, { width: window.innerWidth, height: window.innerHeight })
+}
 
 /** Painel Sons (se aberto) e o aviso de áudio bloqueado. */
 export function SoundsLayer() {
@@ -94,7 +102,8 @@ function SoundsPanel({ tableId }: { tableId: string }) {
       className="sounds-window"
       prefsKey={soundsWindowKey(tableId)}
       width={SOUNDS_WINDOW_WIDTH}
-      defaultAlign="right"
+      minimizable={false}
+      defaultPosition={soundsButtonPosition}
       title={<strong>Sons</strong>}
       headerActions={
         <button type="button" className="icon-button" aria-label="Fechar" title="Fechar" onClick={() => setOpen(false)}>

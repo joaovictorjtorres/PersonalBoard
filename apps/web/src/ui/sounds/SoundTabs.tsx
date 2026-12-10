@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SOUND_FOLDER_LIMIT, SOUND_NAME_MAX, type SoundFolder } from '@mesa/shared'
+import { SOUND_FOLDER_LIMIT, SOUND_FOLDER_NAME_MAX, type SoundFolder } from '@mesa/shared'
 
 export const ALL_TAB = 'all'
 
@@ -31,7 +31,7 @@ export function SoundTabs({ folders, selected, isGm, renamingId, onSelect, onFol
             autoFocus
             className="sound-tab-input"
             aria-label="Nome da pasta"
-            maxLength={SOUND_NAME_MAX}
+            maxLength={SOUND_FOLDER_NAME_MAX}
             defaultValue={f.name}
             onKeyDown={(e) => {
               if (e.key === 'Enter') onRename(f.id, e.currentTarget.value)
@@ -46,6 +46,7 @@ export function SoundTabs({ folders, selected, isGm, renamingId, onSelect, onFol
           <button
             key={f.id}
             role="tab"
+            title={f.name}
             aria-selected={selected === f.id}
             onClick={() => onSelect(f.id)}
             onContextMenu={(e) => {
@@ -65,7 +66,7 @@ export function SoundTabs({ folders, selected, isGm, renamingId, onSelect, onFol
             className="sound-tab-input"
             aria-label="Nome da pasta"
             placeholder="Nome"
-            maxLength={SOUND_NAME_MAX}
+            maxLength={SOUND_FOLDER_NAME_MAX}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 const name = e.currentTarget.value.trim()

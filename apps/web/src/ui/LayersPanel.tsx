@@ -46,7 +46,9 @@ export function LayersPanel({ title, minimized, onToggle }: PanelProps) {
                   setMenu({ layerId: layer.id, x: e.clientX, y: e.clientY })
                 }}
               >
-                <span className="layer-name">{layer.name}</span>
+                <span className="layer-name" title={layer.name}>
+                  {layer.name}
+                </span>
                 {!isGm && layer.locked && (
                   <span className="layer-flags" title="Travada para jogadores">
                     <Lock size={14} aria-hidden />

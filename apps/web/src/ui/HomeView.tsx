@@ -166,7 +166,7 @@ export function TableCard({ table, links, actions }: { table: RegistryTable; lin
 
   return (
     <li className="table-card">
-      <h3>{table.name}</h3>
+      <h3 title={table.name}>{table.name}</h3>
       <p className="table-meta">
         <span>Criada em {formatWhen(table.createdAt)}</span>
         <span>Última atividade em {formatWhen(table.lastActivityAt)}</span>

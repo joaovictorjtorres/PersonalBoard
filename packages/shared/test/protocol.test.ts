@@ -404,6 +404,13 @@ describe('soundboard', () => {
     }
   })
 
+  it('nome de pasta: 13 caracteres é recusado, 12 é aceito', () => {
+    expect(ok({ t: 'folderAdd', reqId: 'r', name: 'x'.repeat(13) })).toBe(false)
+    expect(ok({ t: 'folderAdd', reqId: 'r', name: 'x'.repeat(12) })).toBe(true)
+    expect(ok({ t: 'folderUpdate', reqId: 'r', folderId: 'f', name: 'x'.repeat(13) })).toBe(false)
+    expect(ok({ t: 'folderUpdate', reqId: 'r', folderId: 'f', name: 'x'.repeat(12) })).toBe(true)
+  })
+
   it('volume é inteiro de 0 a 100', () => {
     for (const volume of [101, -1, 50.5]) expect(ok({ t: 'soundUpdate', reqId: 'r', soundId: 'x', volume })).toBe(false)
     for (const volume of [0, 100]) expect(ok({ t: 'soundUpdate', reqId: 'r', soundId: 'x', volume })).toBe(true)

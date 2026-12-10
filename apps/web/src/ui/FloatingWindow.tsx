@@ -28,8 +28,10 @@ export interface FloatingWindowProps {
   /** Botões extras na faixa, depois de Minimizar (ex.: Fechar). */
   headerActions?: ReactNode
   className?: string
-  /** Onde abre quando ainda não há posição guardada (padrão: centro). */
-  defaultAlign?: 'center' | 'right'
+  /** Onde abre quando ainda não há posição guardada (padrão: centro). Lida uma vez ao abrir; null = centro. */
+  defaultPosition?: () => { x: number; y: number } | null
+  /** Com false não há botão Minimizar e um minimizado guardado é ignorado (padrão: true). */
+  minimizable?: boolean
   children: ReactNode
 }
 
@@ -42,14 +44,16 @@ export function FloatingWindow({
   width,
   headerActions,
   className,
-  defaultAlign,
+  defaultPosition,
+  minimizable = true,
   children,
 }: FloatingWindowProps) {
   const [prefs, setPrefs] = useState<WindowPrefs>(() => readWindowPrefs(prefsKey))
+  const [initial] = useState(() => defaultPosition?.() ?? null)
   const gesture = useRef<Gesture | null>(null)
 
   const viewport = { width: window.innerWidth, height: window.innerHeight }
-  const stored = prefs.x !== null && prefs.y !== null ? { x: prefs.x, y: prefs.y } : defaultWindowPosition(viewport.width, width, defaultAlign)
+  const stored = prefs.x !== null && prefs.y !== null ? { x: prefs.x, y: prefs.y } : initial ?? defaultWindowPosition(viewport.width, width)
   const pos = clampPosition(stored, { width: Math.min(width, viewport.width), height: HEADER_HEIGHT }, viewport)
 
   const save = (next: WindowPrefs) => {
@@ -85,7 +89,7 @@ export function FloatingWindow({
   const style = { left: pos.x, top: pos.y }
   const extra = className ? ` ${className}` : ''
 
-  if (prefs.minimized) {
+  if (minimizable && prefs.minimized) {
     return (
       <section className={`panel turns-window minimized${extra}`} aria-label={label} style={style}>
         <header
@@ -111,15 +115,17 @@ export function FloatingWindow({
       <header className="turns-header" title="Arraste para mover" {...header}>
         {title}
         <span className="turns-header-actions">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Minimizar"
-            title="Minimizar"
-            onClick={() => save({ ...prefs, minimized: true })}
-          >
-            <Minus size={16} aria-hidden />
-          </button>
+          {minimizable && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Minimizar"
+              title="Minimizar"
+              onClick={() => save({ ...prefs, minimized: true })}
+            >
+              <Minus size={16} aria-hidden />
+            </button>
+          )}
           {headerActions}
         </span>
       </header>

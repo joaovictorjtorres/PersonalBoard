@@ -7,6 +7,9 @@ import { confirmRemoveMember } from './removeMember'
 import { PanelHeader } from './sidebar/PanelHeader'
 import type { PanelProps } from './sidebar/panelProps'
 
+const label = (m: { nickname: string; clientId: string; role: string }, selfId: string | undefined) =>
+  `${m.nickname}${m.clientId === selfId ? ' (você)' : ''}${m.role === 'gm' ? ' · mestre' : ''}`
+
 export function MembersPanel({ title, minimized, onToggle }: PanelProps) {
   const members = useTable((s) => s.members)
   const selfId = useTable((s) => s.self?.clientId)
@@ -45,9 +48,9 @@ export function MembersPanel({ title, minimized, onToggle }: PanelProps) {
             }}
           >
             <span className="dot" style={{ background: m.color }} />
-            {m.nickname}
-            {m.clientId === selfId ? ' (você)' : ''}
-            {m.role === 'gm' ? ' · mestre' : ''}
+            <span className="member-name" title={label(m, selfId)}>
+              {label(m, selfId)}
+            </span>
             {options.remove && !m.online && (
               <button
                 className="icon-button"
