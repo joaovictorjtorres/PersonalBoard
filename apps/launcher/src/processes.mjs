@@ -194,7 +194,7 @@ export async function extractZip(deps, zipFile, destDir) {
   deps.fs.mkdirSync(destDir, { recursive: true })
   if (deps.platform === 'win32') {
     const systemRoot = deps.env.SystemRoot || deps.env.SYSTEMROOT || 'C:\\Windows'
-    const tar = path.win32.join(systemRoot, 'System32', 'tar.exe')
+    const tar = deps.tarExe ?? path.win32.join(systemRoot, 'System32', 'tar.exe')
     const first = await runCommand(deps, tar, ['-xf', zipFile, '-C', destDir])
     if (first.code === 0) return
     const ps = await runCommand(deps, 'powershell.exe', [

@@ -257,8 +257,8 @@ describe.runIf(process.platform === 'win32')('Windows real', () => {
   it('extractZip (Expand-Archive) em pasta "a b ção"', async () => {
     const zip = await makeZip(base)
     const dest = path.join(base, 'a b ção')
-    const env = { ...process.env, SystemRoot: path.join(base, 'sem-tar') }
-    await extractZip({ ...realDeps(), env }, zip, dest)
+    const tarExe = path.join(base, 'sem-tar', 'tar.exe')
+    await extractZip({ ...realDeps(), tarExe }, zip, dest)
     expect(fs.readFileSync(path.join(dest, 'oi.txt'), 'utf8')).toBe('olá')
   }, WIN_REAL_TIMEOUT_MS)
 
