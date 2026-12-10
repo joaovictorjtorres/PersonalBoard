@@ -30,6 +30,12 @@ import {
   type DraftEntry,
   type DraftRejectReason,
   DRAFT_LIMIT,
+  SOUND_BLOCK_MS,
+  SOUND_DEFAULT_VOLUME,
+  SOUND_FOLDER_LIMIT,
+  SOUND_LIMIT,
+  type SoundEntry,
+  type SoundboardView,
   TOKEN_LIMIT,
   TOKEN_VARIANT_LIMIT,
   type TokenEntry,
@@ -58,6 +64,8 @@ import {
 import { randomUint32 } from '../crypto'
 import { StagedObjects, type ObjectTx } from './staged'
 import type { StoredMember, TableStore } from './store'
+
+export type SoundResult = { ok: true } | { ok: false; reason: DraftRejectReason }
 
 export type LayerChange = { before: Layer | null; after: Layer }
 
@@ -258,7 +266,138 @@ export class TableEngine {
       turns: this.store.getTurns(),
       drafts: viewerId ? this.store.listDrafts(viewerId) : [],
       tokens: viewerId ? this.store.listTokens(viewerId) : [],
+      soundboard: this.soundboardView(viewerId, role),
+      soundKeys: this.store.listSoundKeys(),
+      soundBlockMs: this.soundBlockRemaining(),
     }
+  }
+
+  // ---- Soundboard ----------------------------------------------------------
+
+  /** Fim do bloqueio de sons (só em memória: some se a mesa reiniciar, o que é aceitável). */
+  private soundBlockedUntil = 0
+
+  soundBlockRemaining(): number {
+    return Math.max(0, this.soundBlockedUntil - this.now())
+  }
+
+  soundboardView(viewerId: string, role: Role): SoundboardView {
+    const sounds = this.store.listSounds()
+    const folders = this.store.listSoundFolders()
+    if (role === 'gm') {
+      const players = this.store
+        .listMembers()
+        .filter((m) => m.role === 'player')
+        .map((m) => ({ clientId: m.clientId, nickname: m.nickname, color: m.color }))
+      return { sounds, folders, players }
+    }
+    const mine = folders.filter((f) => f.access.includes(viewerId))
+    const ids = new Set(mine.flatMap((f) => f.soundIds))
+    return {
+      sounds: sounds.filter((s) => ids.has(s.id)),
+      folders: mine.map((f) => ({ ...f, access: [] })),
+    }
+  }
+
+  soundAdd(clientId: string, role: Role, assetKey: string, name: string, folderId?: string): SoundResult {
+    const folder = folderId ? this.store.getSoundFolder(folderId) : null
+    if (role !== 'gm' && !(folder && folder.access.includes(clientId))) return { ok: false, reason: 'forbidden' }
+    if (folderId && !folder) return { ok: false, reason: 'not_found' }
+    const clean = name.trim()
+    if (!clean) return { ok: false, reason: 'invalid' }
+    if (this.store.listSounds().length >= SOUND_LIMIT) return { ok: false, reason: 'sounds_full' }
+    const sound: SoundEntry = { id: `snd_${crypto.randomUUID()}`, name: clean, assetKey, volume: SOUND_DEFAULT_VOLUME, at: this.now(), by: clientId }
+    this.store.putSound(sound)
+    if (folder) this.store.putSoundFolder({ ...folder, soundIds: [...folder.soundIds, sound.id] })
+    return { ok: true }
+  }
+
+  soundUpdate(role: Role, soundId: string, patch: { name?: string; volume?: number }): SoundResult {
+    if (role !== 'gm') return { ok: false, reason: 'forbidden' }
+    const sound = this.store.getSound(soundId)
+    if (!sound) return { ok: false, reason: 'not_found' }
+    const next = { ...sound }
+    if (patch.name !== undefined) {
+      next.name = patch.name.trim()
+      if (!next.name) return { ok: false, reason: 'invalid' }
+    }
+    if (patch.volume !== undefined) next.volume = patch.volume
+    this.store.putSound(next)
+    return { ok: true }
+  }
+
+  soundDelete(role: Role, soundId: string): SoundResult {
+    if (role !== 'gm') return { ok: false, reason: 'forbidden' }
+    if (!this.store.getSound(soundId)) return { ok: false, reason: 'not_found' }
+    for (const f of this.store.listSoundFolders()) {
+      if (f.soundIds.includes(soundId)) this.store.putSoundFolder({ ...f, soundIds: f.soundIds.filter((id) => id !== soundId) })
+    }
+    this.store.deleteSound(soundId)
+    return { ok: true }
+  }
+
+  folderAdd(role: Role, name: string): SoundResult {
+    if (role !== 'gm') return { ok: false, reason: 'forbidden' }
+    const clean = name.trim()
+    if (!clean) return { ok: false, reason: 'invalid' }
+    if (this.store.listSoundFolders().length >= SOUND_FOLDER_LIMIT) return { ok: false, reason: 'folders_full' }
+    this.store.putSoundFolder({ id: `sf_${crypto.randomUUID()}`, name: clean, soundIds: [], access: [] })
+    return { ok: true }
+  }
+
+  folderUpdate(role: Role, folderId: string, patch: { name?: string; access?: string[] }): SoundResult {
+    if (role !== 'gm') return { ok: false, reason: 'forbidden' }
+    const folder = this.store.getSoundFolder(folderId)
+    if (!folder) return { ok: false, reason: 'not_found' }
+    const next = { ...folder }
+    if (patch.name !== undefined) {
+      next.name = patch.name.trim()
+      if (!next.name) return { ok: false, reason: 'invalid' }
+    }
+    if (patch.access !== undefined) {
+      const players = new Set(this.store.listMembers().filter((m) => m.role === 'player').map((m) => m.clientId))
+      next.access = [...new Set(patch.access)].filter((id) => players.has(id))
+    }
+    this.store.putSoundFolder(next)
+    return { ok: true }
+  }
+
+  folderDelete(role: Role, folderId: string): SoundResult {
+    if (role !== 'gm') return { ok: false, reason: 'forbidden' }
+    if (!this.store.getSoundFolder(folderId)) return { ok: false, reason: 'not_found' }
+    this.store.deleteSoundFolder(folderId)
+    return { ok: true }
+  }
+
+  folderSound(clientId: string, role: Role, folderId: string, soundId: string, inFolder: boolean): SoundResult {
+    const folder = this.store.getSoundFolder(folderId)
+    const sound = this.store.getSound(soundId)
+    if (role !== 'gm') {
+      if (inFolder || !folder || !folder.access.includes(clientId) || !sound || sound.by !== clientId) return { ok: false, reason: 'forbidden' }
+    }
+    if (!folder || !sound) return { ok: false, reason: 'not_found' }
+    const has = folder.soundIds.includes(soundId)
+    if (inFolder !== has) {
+      const soundIds = inFolder ? [...folder.soundIds, soundId] : folder.soundIds.filter((id) => id !== soundId)
+      this.store.putSoundFolder({ ...folder, soundIds })
+    }
+    return { ok: true }
+  }
+
+  /** Devolve o som a tocar, ou null se recusado (o mestre ignora bloqueio e pastas). */
+  soundPlay(clientId: string, role: Role, soundId: string): SoundEntry | null {
+    const sound = this.store.getSound(soundId)
+    if (!sound) return null
+    if (role === 'gm') return sound
+    if (this.soundBlockRemaining() > 0) return null
+    const allowed = this.store.listSoundFolders().some((f) => f.access.includes(clientId) && f.soundIds.includes(soundId))
+    return allowed ? sound : null
+  }
+
+  soundStopAll(role: Role): boolean {
+    if (role !== 'gm') return false
+    this.soundBlockedUntil = this.now() + SOUND_BLOCK_MS
+    return true
   }
 
   applyOp(clientId: string, role: Role, opId: string, op: Op, online: Set<string> = new Set()): OpResult {
@@ -471,6 +610,9 @@ export class TableEngine {
     this.store.deleteMember(clientId)
     this.store.deleteDraftsOf(clientId)
     this.store.deleteTokensOf(clientId)
+    for (const f of this.store.listSoundFolders()) {
+      if (f.access.includes(clientId)) this.store.putSoundFolder({ ...f, access: f.access.filter((id) => id !== clientId) })
+    }
     const effects: OpEffect[] = [{ kind: 'memberRemoved', clientId }]
     const ownLocks = this.releaseAll(clientId)
     const removed: TableObject[] = []

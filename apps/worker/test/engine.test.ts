@@ -1097,3 +1097,181 @@ describe('itens órfãos (jogador excluído mantendo as coisas): só o mestre', 
     expect(engine.grab('G', 'gm', 'tok')).toBe(true)
   })
 })
+
+describe('soundboard', () => {
+  const KEY = 'b'.repeat(64)
+  const join = (id: string, nick: string, role: 'gm' | 'player' = 'player') =>
+    engine.join({ clientId: id, nickname: nick, role }, new Set())
+  const addSound = (name = 'Trovão', key = KEY) => {
+    engine.soundAdd('G', 'gm', key, name)
+    return store.listSounds().find((s) => s.name === name)!
+  }
+  const addFolder = (name = 'Clima', access: string[] = []) => {
+    engine.folderAdd('gm', name)
+    const f = store.listSoundFolders().find((x) => x.name === name)!
+    if (access.length) engine.folderUpdate('gm', f.id, { access })
+    return f
+  }
+
+  beforeEach(() => {
+    join('G', 'Mestre', 'gm')
+    join('A', 'Ana')
+    join('B', 'Bia')
+  })
+
+  it('mestre cria pasta e som; som na pasta aparece na Todos e na pasta', () => {
+    const f = addFolder()
+    expect(f).toMatchObject({ soundIds: [], access: [] })
+    expect(f.id).toMatch(/^sf_/)
+    expect(engine.soundAdd('G', 'gm', KEY, '  Trovão  ', f.id)).toEqual({ ok: true })
+    const s = store.listSounds()[0]!
+    expect(s).toMatchObject({ name: 'Trovão', assetKey: KEY, volume: 100, at: 1_000, by: 'G' })
+    expect(s.id).toMatch(/^snd_/)
+    expect(store.getSoundFolder(f.id)!.soundIds).toEqual([s.id])
+    const v = engine.soundboardView('G', 'gm')
+    expect(v.sounds.map((x) => x.id)).toEqual([s.id])
+    expect(v.folders[0]!.soundIds).toEqual([s.id])
+    // mesmo arquivo, outro nome
+    expect(engine.soundAdd('G', 'gm', KEY, 'Outro')).toEqual({ ok: true })
+    expect(store.listSounds()).toHaveLength(2)
+    expect(engine.soundAdd('G', 'gm', KEY, '   ')).toEqual({ ok: false, reason: 'invalid' })
+    expect(engine.soundAdd('G', 'gm', KEY, 'x', 'sf_nope')).toEqual({ ok: false, reason: 'not_found' })
+  })
+
+  it('jogador: envia só em pasta liberada; sem pasta ou pasta alheia → forbidden', () => {
+    const mine = addFolder('Minha', ['A'])
+    const other = addFolder('Alheia', ['B'])
+    expect(engine.soundAdd('A', 'player', KEY, 'x')).toEqual({ ok: false, reason: 'forbidden' })
+    expect(engine.soundAdd('A', 'player', KEY, 'x', other.id)).toEqual({ ok: false, reason: 'forbidden' })
+    expect(engine.soundAdd('A', 'player', KEY, 'x', mine.id)).toEqual({ ok: true })
+    const s = store.listSounds()[0]!
+    expect(s.by).toBe('A')
+    expect(store.getSoundFolder(mine.id)!.soundIds).toEqual([s.id])
+  })
+
+  it('jogador tira da pasta só o som que ele enviou; som do mestre → forbidden; nunca adiciona', () => {
+    const f = addFolder('P', ['A'])
+    engine.soundAdd('A', 'player', KEY, 'meu', f.id)
+    engine.soundAdd('G', 'gm', KEY, 'dele', f.id)
+    const mine = store.listSounds().find((s) => s.name === 'meu')!
+    const gms = store.listSounds().find((s) => s.name === 'dele')!
+    expect(engine.folderSound('A', 'player', f.id, gms.id, false)).toEqual({ ok: false, reason: 'forbidden' })
+    expect(engine.folderSound('A', 'player', f.id, mine.id, true)).toEqual({ ok: false, reason: 'forbidden' })
+    expect(engine.folderSound('A', 'player', f.id, mine.id, false)).toEqual({ ok: true })
+    expect(store.getSoundFolder(f.id)!.soundIds).toEqual([gms.id])
+    expect(store.getSound(mine.id)).not.toBeNull()
+    expect(engine.folderSound('A', 'player', 'sf_nope', mine.id, false)).toMatchObject({ ok: false })
+  })
+
+  it('jogador não renomeia, não muda volume, não apaga, não mexe em pastas → forbidden', () => {
+    const f = addFolder('P', ['A'])
+    engine.soundAdd('A', 'player', KEY, 'meu', f.id)
+    const s = store.listSounds()[0]!
+    const no = { ok: false, reason: 'forbidden' }
+    expect(engine.soundUpdate('player', s.id, { name: 'z' })).toEqual(no)
+    expect(engine.soundUpdate('player', s.id, { volume: 5 })).toEqual(no)
+    expect(engine.soundDelete('player', s.id)).toEqual(no)
+    expect(engine.folderAdd('player', 'n')).toEqual(no)
+    expect(engine.folderUpdate('player', f.id, { name: 'z' })).toEqual(no)
+    expect(engine.folderUpdate('player', f.id, { access: ['A', 'B'] })).toEqual(no)
+    expect(engine.folderDelete('player', f.id)).toEqual(no)
+    expect(store.getSound(s.id)).toMatchObject({ name: 'meu', volume: 100 })
+  })
+
+  it('apagar de vez tira o som de todas as pastas', () => {
+    const f1 = addFolder('F1')
+    const f2 = addFolder('F2')
+    engine.soundAdd('G', 'gm', KEY, 'x', f1.id)
+    const s = store.listSounds()[0]!
+    engine.folderSound('G', 'gm', f2.id, s.id, true)
+    expect(store.getSoundFolder(f2.id)!.soundIds).toEqual([s.id])
+    expect(engine.soundUpdate('gm', s.id, { name: 'y', volume: 40 })).toEqual({ ok: true })
+    expect(store.getSound(s.id)).toMatchObject({ name: 'y', volume: 40 })
+    expect(engine.soundDelete('gm', s.id)).toEqual({ ok: true })
+    expect(store.getSound(s.id)).toBeNull()
+    expect(store.getSoundFolder(f1.id)!.soundIds).toEqual([])
+    expect(store.getSoundFolder(f2.id)!.soundIds).toEqual([])
+    expect(engine.soundDelete('gm', s.id)).toEqual({ ok: false, reason: 'not_found' })
+    expect(engine.folderDelete('gm', f1.id)).toEqual({ ok: true })
+    expect(store.getSoundFolder(f1.id)).toBeNull()
+  })
+
+  it('visão do jogador: só pastas liberadas (access vazio), só sons delas, sem players', () => {
+    const mine = addFolder('Minha', ['A'])
+    const other = addFolder('Alheia', ['B'])
+    const s1 = addSound('um')
+    const s2 = addSound('dois')
+    addSound('livre')
+    engine.folderSound('G', 'gm', mine.id, s1.id, true)
+    engine.folderSound('G', 'gm', other.id, s2.id, true)
+    const v = engine.soundboardView('A', 'player')
+    expect(v.players).toBeUndefined()
+    expect(v.folders).toEqual([{ id: mine.id, name: 'Minha', soundIds: [s1.id], access: [] }])
+    expect(v.sounds.map((s) => s.id)).toEqual([s1.id])
+    expect(engine.snapshot('player', new Set(), 'A').soundKeys).toEqual([KEY])
+  })
+
+  it('visão do mestre: players com todos os jogadores guardados, mesmo os não vistos há mais de 7 dias', () => {
+    clock += MEMBER_RECENT_MS + 1000
+    const v = engine.soundboardView('G', 'gm')
+    expect(v.players?.map((p) => p.clientId).sort()).toEqual(['A', 'B'])
+    expect(v.players![0]).toEqual(expect.objectContaining({ nickname: expect.any(String), color: expect.any(String) }))
+    expect(engine.snapshot('gm', new Set(), 'G').soundboard?.players).toHaveLength(2)
+  })
+
+  it('tocar: jogador só som das pastas dele; acesso tirado → recusado', () => {
+    const f = addFolder('P', ['A'])
+    const inF = addSound('dentro')
+    const out = addSound('fora')
+    engine.folderSound('G', 'gm', f.id, inF.id, true)
+    expect(engine.soundPlay('A', 'player', inF.id)).toMatchObject({ id: inF.id })
+    expect(engine.soundPlay('A', 'player', out.id)).toBeNull()
+    expect(engine.soundPlay('B', 'player', inF.id)).toBeNull()
+    expect(engine.soundPlay('G', 'gm', out.id)).toMatchObject({ id: out.id })
+    expect(engine.soundPlay('G', 'gm', 'snd_nope')).toBeNull()
+    engine.folderUpdate('gm', f.id, { access: [] })
+    expect(engine.soundPlay('A', 'player', inF.id)).toBeNull()
+  })
+
+  it('parar tudo: bloqueia jogador por 5000 ms, mestre continua; depois de 5000 ms libera', () => {
+    const f = addFolder('P', ['A'])
+    const s = addSound('x')
+    engine.folderSound('G', 'gm', f.id, s.id, true)
+    expect(engine.soundStopAll('player')).toBe(false)
+    expect(engine.soundBlockRemaining()).toBe(0)
+    expect(engine.soundStopAll('gm')).toBe(true)
+    expect(engine.soundBlockRemaining()).toBe(5000)
+    expect(engine.snapshot('player', new Set(), 'A').soundBlockMs).toBe(5000)
+    expect(engine.soundPlay('A', 'player', s.id)).toBeNull()
+    expect(engine.soundPlay('G', 'gm', s.id)).not.toBeNull()
+    clock += 4999
+    expect(engine.soundPlay('A', 'player', s.id)).toBeNull()
+    clock += 1
+    expect(engine.soundBlockRemaining()).toBe(0)
+    expect(engine.soundPlay('A', 'player', s.id)).not.toBeNull()
+  })
+
+  it('limites: 300 sons → sounds_full; 30 pastas → folders_full', () => {
+    for (let i = 0; i < 300; i++) expect(engine.soundAdd('G', 'gm', KEY, `s${i}`)).toEqual({ ok: true })
+    expect(engine.soundAdd('G', 'gm', KEY, 'mais')).toEqual({ ok: false, reason: 'sounds_full' })
+    for (let i = 0; i < 30; i++) expect(engine.folderAdd('gm', `f${i}`)).toEqual({ ok: true })
+    expect(engine.folderAdd('gm', 'mais')).toEqual({ ok: false, reason: 'folders_full' })
+  })
+
+  it('remover jogador tira o id dele de todas as pastas', () => {
+    const f1 = addFolder('F1', ['A', 'B'])
+    const f2 = addFolder('F2', ['A'])
+    expect(engine.applyOp('G', 'gm', 'rm', { kind: 'memberRemove', clientId: 'A', deleteItems: false }, new Set())).toMatchObject({ ok: true })
+    expect(store.getSoundFolder(f1.id)!.access).toEqual(['B'])
+    expect(store.getSoundFolder(f2.id)!.access).toEqual([])
+  })
+
+  it('access ignora ids desconhecidos e repetidos', () => {
+    const f = addFolder()
+    expect(engine.folderUpdate('gm', f.id, { access: ['A', 'A', 'zzz', 'G', 'B'] })).toEqual({ ok: true })
+    expect(store.getSoundFolder(f.id)!.access).toEqual(['A', 'B'])
+    expect(engine.folderUpdate('gm', f.id, { name: '  Novo ' })).toEqual({ ok: true })
+    expect(store.getSoundFolder(f.id)!.name).toBe('Novo')
+    expect(engine.folderUpdate('gm', 'sf_nope', { name: 'x' })).toEqual({ ok: false, reason: 'not_found' })
+  })
+})
