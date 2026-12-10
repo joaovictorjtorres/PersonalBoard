@@ -1508,3 +1508,136 @@ describe('TableDO — tokens: arquivos e repetição', () => {
     expect(last.variants.map((v) => v.assetKey)).toEqual([k1, k2])
   })
 })
+
+describe('TableDO — soundboard', () => {
+  const k1 = '1'.repeat(64)
+  const k2 = '2'.repeat(64)
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  async function setup() {
+    const { tableId, gmSecret } = await createTable()
+    const gm = await TestClient.connect(tableId)
+    const a = await TestClient.connect(tableId)
+    const b = await TestClient.connect(tableId)
+    await gm.hello('Mestre', { gmSecret })
+    const { clientId: aId } = await a.hello('Ana')
+    const { clientId: bId } = await b.hello('Bia')
+    return { tableId, gm, a, b, aId, bId }
+  }
+
+  /** Mestre cria pasta liberada para Ana com um som dentro. */
+  async function seed(gm: TestClient, aId: string) {
+    gm.send({ t: 'folderAdd', reqId: 's1', name: 'Taverna' })
+    await gm.waitFor('draftAck', (m) => m.reqId === 's1')
+    const folder = (await gm.waitFor('soundboard', (m) => m.view.folders.length === 1)).view.folders[0]!
+    gm.send({ t: 'folderUpdate', reqId: 's2', folderId: folder.id, access: [aId] })
+    await gm.waitFor('draftAck', (m) => m.reqId === 's2')
+    gm.send({ t: 'soundAdd', reqId: 's3', assetKey: k1, name: 'Trovão', folderId: folder.id })
+    await gm.waitFor('draftAck', (m) => m.reqId === 's3')
+    const view = (await gm.waitFor('soundboard', (m) => m.view.sounds.length === 1)).view
+    return { folder, sound: view.sounds[0]! }
+  }
+
+  it('mestre cria pasta, libera para Ana e envia som nela: Ana recebe a pasta; Bia não recebe nome nenhum, só soundKeys', async () => {
+    const { gm, a, b, aId } = await setup()
+    const { folder, sound } = await seed(gm, aId)
+    const forA = (await a.waitFor('soundboard', (m) => m.view.sounds.length === 1)).view
+    expect(forA.folders).toEqual([{ ...folder, access: [], soundIds: [sound.id] }])
+    expect(forA.sounds).toEqual([sound])
+    expect(forA.players).toBeUndefined()
+    expect(a.messages.some((m) => m.t === 'soundboard' && m.soundKeys.includes(k1))).toBe(true)
+    await b.waitFor('soundboard', (m) => m.soundKeys.includes(k1))
+    const forB = b.messages.filter((m) => m.t === 'soundboard')
+    expect(forB.length).toBeGreaterThan(0)
+    for (const m of forB) {
+      expect(m.view.folders).toEqual([])
+      expect(m.view.sounds).toEqual([])
+    }
+    expect(JSON.stringify(b.messages)).not.toContain('Taverna')
+    expect(JSON.stringify(b.messages)).not.toContain('Trovão')
+  })
+
+  it('tocar: todos recebem soundPlayed sem quem tocou; Bia (sem pasta) não consegue tocar', async () => {
+    const { gm, a, b, aId } = await setup()
+    const { sound } = await seed(gm, aId)
+    a.send({ t: 'soundPlay', soundId: sound.id })
+    for (const c of [gm, a, b]) {
+      const m = await c.waitFor('soundPlayed')
+      expect(Object.keys(m)).toEqual(['t', 'soundId', 'assetKey', 'volume'])
+      expect(m).toMatchObject({ soundId: sound.id, assetKey: k1, volume: 100 })
+    }
+    b.send({ t: 'soundPlay', soundId: sound.id })
+    await gm.expectNone('soundPlayed')
+  })
+
+  it('cinco cliques seguidos tocam cinco vezes', async () => {
+    const { gm, aId } = await setup()
+    const { sound } = await seed(gm, aId)
+    for (let i = 0; i < 5; i++) gm.send({ t: 'soundPlay', soundId: sound.id })
+    await wait(300)
+    expect(gm.messages.filter((m) => m.t === 'soundPlayed')).toHaveLength(5)
+  })
+
+  it('Ctrl+Q: soundStopped para todos; toque de jogador recusado; do mestre passa', async () => {
+    const { gm, a, b, aId } = await setup()
+    const { sound } = await seed(gm, aId)
+    a.send({ t: 'soundStopAll' })
+    await gm.expectNone('soundStopped')
+    gm.send({ t: 'soundStopAll' })
+    for (const c of [gm, a, b]) expect(await c.waitFor('soundStopped')).toEqual({ t: 'soundStopped', blockMs: 5000 })
+    a.send({ t: 'soundPlay', soundId: sound.id })
+    await gm.expectNone('soundPlayed')
+    gm.send({ t: 'soundPlay', soundId: sound.id })
+    await a.waitFor('soundPlayed')
+  })
+
+  it('acesso tirado: Ana recebe soundboard sem a pasta e não toca mais', async () => {
+    const { gm, a, aId } = await setup()
+    const { folder, sound } = await seed(gm, aId)
+    await wait(1100)
+    gm.send({ t: 'folderUpdate', reqId: 's4', folderId: folder.id, access: [] })
+    const view = (await a.waitFor('soundboard', (m) => m.view.folders.length === 0 && m.view.sounds.length === 0)).view
+    expect(view.folders).toEqual([])
+    a.send({ t: 'soundPlay', soundId: sound.id })
+    await gm.expectNone('soundPlayed')
+  })
+
+  it('falha: jogador não cria pasta (draftReject forbidden)', async () => {
+    const { a } = await setup()
+    a.send({ t: 'folderAdd', reqId: 'x1', name: 'Minha' })
+    expect(await a.waitFor('draftReject')).toMatchObject({ reqId: 'x1', reason: 'forbidden' })
+  })
+
+  it('remover um membro reenvia soundboard a todos', async () => {
+    const { gm, b, aId } = await setup()
+    await seed(gm, aId)
+    await wait(1100)
+    const before = gm.messages.filter((m) => m.t === 'soundboard').length
+    gm.send({ t: 'op', opId: 'rm1', op: { kind: 'memberRemove', clientId: aId, deleteItems: false } })
+    await gm.waitFor('ack', (m) => m.opId === 'rm1')
+    await wait(200)
+    expect(gm.messages.filter((m) => m.t === 'soundboard').length).toBeGreaterThan(before)
+    const last = b.messages.filter((m) => m.t === 'soundboard').at(-1)!
+    expect(last.t).toBe('soundboard')
+  })
+
+  it('listAssetKeys inclui os sons', async () => {
+    const { tableId, gm, aId } = await setup()
+    await seed(gm, aId)
+    const stub = env.TABLES.get(env.TABLES.idFromName(tableId))
+    expect(await stub.listAssetKeys()).toContain(k1)
+    expect(await stub.listAssetKeys()).not.toContain(k2)
+  })
+
+  it('welcome traz soundboard filtrado, soundKeys e soundBlockMs', async () => {
+    const { tableId, gm, aId, bId: _bId } = await setup()
+    await seed(gm, aId)
+    gm.send({ t: 'soundStopAll' })
+    await gm.waitFor('soundStopped')
+    const c = await TestClient.connect(tableId)
+    const { welcome } = await c.hello('Caio')
+    expect(welcome.snapshot.soundboard).toEqual({ sounds: [], folders: [] })
+    expect(welcome.snapshot.soundKeys).toEqual([k1])
+    expect(welcome.snapshot.soundBlockMs).toBeGreaterThan(0)
+  })
+})

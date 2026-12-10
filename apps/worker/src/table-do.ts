@@ -5,6 +5,8 @@ import {
   ClientMessageSchema,
   DEFAULT_LAYERS,
   PING_RATE_PER_SEC,
+  SOUND_BLOCK_MS,
+  SOUND_PLAY_RATE_PER_SEC,
   isTurnOp,
   RULER_RATE_PER_SEC,
   readChatReqId,
@@ -21,6 +23,7 @@ import {
   readDraftReqId,
   type DraftMessage,
   type TokenMessage,
+  type SoundMessage,
   type DraftRejectReason,
 } from '@mesa/shared'
 import { TableEngine, type ChatBody, type LayerChange, type OpEffect } from './engine/engine'
@@ -58,6 +61,7 @@ export class TableDO extends DurableObject<Env> {
   private pingLimiter = new RateLimiter(PING_RATE_PER_SEC, 1000)
   private rulerLimiter = new RateLimiter(RULER_RATE_PER_SEC, 1000)
   private groupDragLimiter = new RateLimiter(RULER_RATE_PER_SEC, 1000)
+  private soundLimiter = new RateLimiter(SOUND_PLAY_RATE_PER_SEC, 1000)
   private activity = new ActivityReporter(ACTIVITY_REPORT_MS)
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -138,6 +142,7 @@ export class TableDO extends DurableObject<Env> {
     for (const e of this.store.listChat()) if (e.kind === 'image') keys.add(e.assetKey)
     for (const k of this.store.listDraftImageKeys()) keys.add(k)
     for (const k of this.store.listTokenImageKeys()) keys.add(k)
+    for (const k of this.store.listSoundKeys()) keys.add(k)
     return [...keys]
   }
 
@@ -203,6 +208,16 @@ export class TableDO extends DurableObject<Env> {
       case 'tokenVariantsReorder':
       case 'tokenVariantRename':
         return this.onToken(ws, att, msg)
+      case 'soundAdd':
+      case 'soundUpdate':
+      case 'soundDelete':
+      case 'folderAdd':
+      case 'folderUpdate':
+      case 'folderDelete':
+      case 'folderSound':
+        return this.onSound(ws, att, msg)
+      case 'soundPlay': return this.onSoundPlay(att, msg.soundId)
+      case 'soundStopAll': return this.onSoundStopAll(att)
     }
   }
 
@@ -370,6 +385,7 @@ export class TableDO extends DurableObject<Env> {
       case 'memberRemoved':
         this.kick(effect.clientId)
         this.broadcast(author.sessionId, () => ({ t: 'memberRemoved', clientId: effect.clientId }))
+        this.broadcastSoundboard()
         return
       case 'released':
         this.broadcastReleased(effect.objectId, effect.clientId)
@@ -499,6 +515,43 @@ export class TableDO extends DurableObject<Env> {
       const ops = res.changes.flatMap((c) => this.visibleChange(other, c.before, c.after) ?? [])
       return ops.length > 0 ? { t: 'batch', ops, by: att.clientId } : null
     })
+  }
+
+  private broadcastSoundboard(): void {
+    const soundKeys = this.store.listSoundKeys()
+    this.broadcast(null, (other) => ({ t: 'soundboard', view: this.engine.soundboardView(other.clientId, other.role), soundKeys }))
+  }
+
+  /** Soundboard: como os tokens; sucesso reenvia a visão filtrada de cada pessoa. */
+  private onSound(ws: WebSocket, att: Attachment, msg: SoundMessage): void {
+    const fail = (reason: DraftRejectReason) => this.send(ws, { t: 'draftReject', reqId: msg.reqId, reason })
+    if (!this.chatLimiter.allow(att.clientId)) return fail('rate_limited')
+    const res = (() => {
+      switch (msg.t) {
+        case 'soundAdd': return this.engine.soundAdd(att.clientId, att.role, msg.assetKey, msg.name, msg.folderId)
+        case 'soundUpdate': return this.engine.soundUpdate(att.role, msg.soundId, { name: msg.name, volume: msg.volume })
+        case 'soundDelete': return this.engine.soundDelete(att.role, msg.soundId)
+        case 'folderAdd': return this.engine.folderAdd(att.role, msg.name)
+        case 'folderUpdate': return this.engine.folderUpdate(att.role, msg.folderId, { name: msg.name, access: msg.access })
+        case 'folderDelete': return this.engine.folderDelete(att.role, msg.folderId)
+        case 'folderSound': return this.engine.folderSound(att.clientId, att.role, msg.folderId, msg.soundId, msg.inFolder)
+      }
+    })()
+    if (!res.ok) return fail(res.reason)
+    this.send(ws, { t: 'draftAck', reqId: msg.reqId })
+    this.broadcastSoundboard()
+  }
+
+  private onSoundPlay(att: Attachment, soundId: string): void {
+    if (!this.soundLimiter.allow(att.clientId)) return
+    const sound = this.engine.soundPlay(att.clientId, att.role, soundId)
+    if (!sound) return
+    this.broadcast(null, () => ({ t: 'soundPlayed', soundId: sound.id, assetKey: sound.assetKey, volume: sound.volume }))
+  }
+
+  private onSoundStopAll(att: Attachment): void {
+    if (!this.engine.soundStopAll(att.role)) return
+    this.broadcast(null, () => ({ t: 'soundStopped', blockMs: SOUND_BLOCK_MS }))
   }
 
   private onPresence(att: Attachment, msg: Msg<'presence'>): void {
