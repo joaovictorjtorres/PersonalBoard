@@ -7,7 +7,7 @@ import { floatingStyle, useDismiss } from '../useDismiss'
 import { pickImageFile } from './format'
 import { TokenEditor } from './TokenEditor'
 import { askConfirm } from '../confirm'
-import { TOKEN_DELETE_CONFIRM, moveVariant, variantDeleteConfirm, variantLabel } from './tokenMenu'
+import { TOKEN_DELETE_CONFIRM, dropSide, moveVariant, variantDeleteConfirm, variantLabel } from './tokenMenu'
 
 /** Tipo do arraste da lista para o mapa (o valor é o id do token). */
 export const TOKEN_DRAG_TYPE = 'application/x-mesa-token'
@@ -105,6 +105,7 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
   const [options, setOptions] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
   const ids = token.variants.map((v) => v.id)
 
   const confirmThen = (options: Parameters<typeof askConfirm>[0], fn: () => void) => {
@@ -124,7 +125,7 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
             return (
               <div
                 key={v.id}
-                className={`token-variant-row${dropAt === i ? ' drop-target' : ''}`}
+                className={`token-variant-row${dropAt === i && dropSide(dragFrom, i) ? ` drop-${dropSide(dragFrom, i)}` : ''}`}
                 role="group"
                 aria-label={label}
                 onDragOver={(e) => {
@@ -150,8 +151,13 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
                   onDragStart={(e) => {
                     e.dataTransfer.setData(VARIANT_DRAG_TYPE, String(i))
                     e.dataTransfer.effectAllowed = 'move'
+                    setDragFrom(i)
+                    setOptions(null)
                   }}
-                  onDragEnd={() => setDropAt(null)}
+                  onDragEnd={() => {
+                    setDropAt(null)
+                    setDragFrom(null)
+                  }}
                 >
                   <GripVertical size={14} aria-hidden />
                 </span>

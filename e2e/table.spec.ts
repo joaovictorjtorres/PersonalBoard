@@ -2230,6 +2230,12 @@ test('tokens: menu da lista mostra todas as variações, reordena arrastando, re
   await expect.poll(async () => ((await objects(ana)) as any[])[0].token.variants).toEqual([k3, k1, k2])
   expect(((await objects(ana)) as any[])[0].assetKey).toBe(placed.assetKey)
 
+  // 2b. Opções da última linha aparecem inteiras, sem precisar rolar o menu.
+  await menu.getByRole('button', { name: 'Opções de Variação 3' }).click()
+  await expect(menu.getByRole('menuitem', { name: 'Excluir variação' })).toBeVisible()
+  expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await menu.getByRole('button', { name: 'Opções de Variação 3' }).click()
+
   // 3. Renomear a primeira.
   await menu.getByRole('button', { name: 'Opções de Variação 1' }).click()
   await menu.getByRole('menuitem', { name: 'Renomear' }).click()

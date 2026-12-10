@@ -30,3 +30,9 @@ export const TOKEN_DELETE_CONFIRM: ConfirmOptions = {
   confirmLabel: 'Apagar',
   danger: true,
 }
+
+/** De que lado da linha de destino a variação arrastada vai cair (combina com `moveVariant`). */
+export function dropSide(from: number | null, to: number): 'above' | 'below' | null {
+  if (from === null || from === to) return null
+  return from > to ? 'above' : 'below'
+}

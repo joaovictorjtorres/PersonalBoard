@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOKEN_DELETE_CONFIRM, moveVariant, variantDeleteConfirm, variantLabel } from '../src/ui/chat/tokenMenu'
+import { TOKEN_DELETE_CONFIRM, dropSide, moveVariant, variantDeleteConfirm, variantLabel } from '../src/ui/chat/tokenMenu'
 
 const assetKey = 'a'.repeat(64)
 
@@ -22,5 +22,14 @@ describe('menu de variações do token', () => {
     expect(v).toMatchObject({ title: "Excluir a variação 'Ferido'?", confirmLabel: 'Excluir', danger: true })
     expect(v.message.length).toBeGreaterThan(0)
     expect(TOKEN_DELETE_CONFIRM).toMatchObject({ title: 'Apagar o token? Os que já estão no mapa continuam lá.', confirmLabel: 'Apagar', danger: true })
+  })
+})
+
+describe('indicador de onde a variação vai cair', () => {
+  it('arrastando para cima: linha acima do destino; para baixo: abaixo; mesma linha: nada', () => {
+    expect(dropSide(2, 0)).toBe('above')
+    expect(dropSide(0, 2)).toBe('below')
+    expect(dropSide(1, 1)).toBeNull()
+    expect(dropSide(null, 1)).toBeNull()
   })
 })
