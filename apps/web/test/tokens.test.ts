@@ -122,4 +122,16 @@ describe('ações dos tokens', () => {
     ])
     expect(msgs.every((m) => m.reqId.startsWith('k_'))).toBe(true)
   })
+
+  it('reordenar e renomear mandam o pedido com reqId de token', () => {
+    const store = connected()
+    store.getState().actions.reorderTokenVariants('tk1', ['v2', 'v1'])
+    store.getState().actions.renameTokenVariant('tk1', 'v1', 'Ferido')
+    const msgs = sent().filter((m) => String(m.t).startsWith('token'))
+    expect(msgs).toMatchObject([
+      { t: 'tokenVariantsReorder', tokenId: 'tk1', order: ['v2', 'v1'] },
+      { t: 'tokenVariantRename', tokenId: 'tk1', variantId: 'v1', name: 'Ferido' },
+    ])
+    expect(msgs.every((m) => m.reqId.startsWith('k_'))).toBe(true)
+  })
 })

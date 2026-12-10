@@ -232,3 +232,12 @@ a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e
 .token-variants button { padding: 2px; position: relative; }
 .token-variant-key { position: absolute; right: 1px; bottom: 0; font-size: 10px; line-height: 1; padding: 1px 2px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); color: #fff; pointer-events: none; }
 .token-variants button[aria-pressed='true'] { border-color: #9db4ff; background: #2f3a5c; }
+.token-variant-rows { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.token-variant-row { position: relative; display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 4px; border-top: 2px solid transparent; }
+.token-variant-row.drop-target { border-top-color: #9db4ff; background: rgba(157, 180, 255, 0.08); }
+.token-variant-grip { cursor: grab; display: flex; color: #8a8f9c; }
+.token-variant-num { width: 1ch; font-size: 11px; color: #8a8f9c; text-align: right; }
+.token-variant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-variant-row input { flex: 1; }
+.token-variant-more { padding: 2px; display: flex; }
+.token-variant-options { position: absolute; right: 0; top: 100%; z-index: 1; display: flex; flex-direction: column; min-width: 140px; padding: 4px; background: #23262e; border: 1px solid #3a3e48; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }

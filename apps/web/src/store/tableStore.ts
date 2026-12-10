@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nanoid } from 'nanoid'
 import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollPreset, RollRequest, SettingsPatch, ShapeKind, TokenFrame } from '@mesa/shared'
-import { BATCH_MAX, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
+import { BATCH_MAX, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TOKEN_VARIANT_NAME_MAX, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
 import { SyncClient, type SyncClientOptions } from '../sync/SyncClient'
 import { throttle, type Throttled } from '../lib/throttle'
 import {
@@ -101,6 +101,10 @@ export interface TableActions {
   createToken(png: Blob, frame: TokenFrame): Promise<boolean>
   addTokenVariant(tokenId: string, png: Blob): Promise<boolean>
   deleteTokenVariant(tokenId: string, variantId: string): void
+  /** Nova ordem das variações (ids); a primeira vira a base. */
+  reorderTokenVariants(tokenId: string, order: string[]): void
+  /** Nome da variação (vazio volta a "Variação N"). */
+  renameTokenVariant(tokenId: string, variantId: string, name: string): void
   deleteToken(tokenId: string): void
   /** Coloca o token (base) centrado em `at`, na camada ativa, com o lado da grade. */
   placeToken(tokenId: string, at: { x: number; y: number }): void
@@ -523,6 +527,12 @@ export function createTableStore(
       },
       deleteTokenVariant(tokenId, variantId) {
         sendDraft((reqId) => ({ t: 'tokenVariantDelete', reqId, tokenId, variantId }), 'k')
+      },
+      reorderTokenVariants(tokenId, order) {
+        sendDraft((reqId) => ({ t: 'tokenVariantsReorder', reqId, tokenId, order }), 'k')
+      },
+      renameTokenVariant(tokenId, variantId, name) {
+        sendDraft((reqId) => ({ t: 'tokenVariantRename', reqId, tokenId, variantId, name: name.slice(0, TOKEN_VARIANT_NAME_MAX) }), 'k')
       },
       deleteToken(tokenId) {
         sendDraft((reqId) => ({ t: 'tokenDelete', reqId, tokenId }), 'k')

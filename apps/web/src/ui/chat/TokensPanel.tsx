@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
-import type { TokenEntry, TokenFrame } from '@mesa/shared'
+import { EllipsisVertical, GripVertical, Plus } from 'lucide-react'
+import { TOKEN_VARIANT_NAME_MAX, type TokenEntry, type TokenFrame } from '@mesa/shared'
 import { useTable, useTableActions } from '../../store/context'
 import { OverlayPortal } from '../OverlayPortal'
 import { floatingStyle, useDismiss } from '../useDismiss'
 import { pickImageFile } from './format'
 import { TokenEditor } from './TokenEditor'
+import { askConfirm } from '../confirm'
+import { TOKEN_DELETE_CONFIRM, moveVariant, variantDeleteConfirm, variantLabel } from './tokenMenu'
 
 /** Tipo do arraste da lista para o mapa (o valor é o id do token). */
 export const TOKEN_DRAG_TYPE = 'application/x-mesa-token'
@@ -91,26 +93,115 @@ export function TokensPanel() {
   )
 }
 
-function TokenMenu({ token, x, y, onClose, onAddVariant }: { token: TokenEntry; x: number; y: number; onClose: () => void; onAddVariant: () => void }) {
+/** Tipo do arraste de uma variação dentro do menu (valor = posição de origem); não serve para soltar no mapa. */
+const VARIANT_DRAG_TYPE = 'application/x-mesa-variant'
+
+function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: TokenEntry; x: number; y: number; onClose: () => void; onAddVariant: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(ref, onClose)
   const actions = useTableActions()
-  const run = (fn: () => void) => () => {
-    fn()
+  // Sempre a versão atual da biblioteca: reordenar e renomear aparecem na hora.
+  const token = useTable((s) => s.tokens.find((t) => t.id === opened.id)) ?? opened
+  const [options, setOptions] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+  const ids = token.variants.map((v) => v.id)
+
+  const confirmThen = (options: Parameters<typeof askConfirm>[0], fn: () => void) => {
     onClose()
+    void askConfirm(options).then((ok) => ok && fn())
   }
+
   return (
     <OverlayPortal>
-      <div ref={ref} className="panel popover floating context-menu" role="menu" aria-label="Menu do token" style={floatingStyle(x, y, 220)}>
-        <button role="menuitem" onClick={run(onAddVariant)}>
+      <div ref={ref} className="panel popover floating context-menu" role="menu" aria-label="Menu do token" style={floatingStyle(x, y, 240)}>
+        <button role="menuitem" onClick={() => { onAddVariant(); onClose() }}>
           Adicionar variação
         </button>
-        {token.variants.slice(1).map((v, i) => (
-          <button key={v.id} role="menuitem" onClick={run(() => actions.deleteTokenVariant(token.id, v.id))}>
-            <img src={`/files/${v.assetKey}`} alt="" className="token-mini" /> Apagar variação {i + 2}
-          </button>
-        ))}
-        <button role="menuitem" className="danger" onClick={run(() => actions.deleteToken(token.id))}>
+        <div className="token-variant-rows">
+          {token.variants.map((v, i) => {
+            const label = variantLabel(v, i)
+            return (
+              <div
+                key={v.id}
+                className={`token-variant-row${dropAt === i ? ' drop-target' : ''}`}
+                role="group"
+                aria-label={label}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(VARIANT_DRAG_TYPE)) return
+                  e.preventDefault()
+                  setDropAt(i)
+                }}
+                onDragLeave={() => setDropAt((at) => (at === i ? null : at))}
+                onDrop={(e) => {
+                  setDropAt(null)
+                  const raw = e.dataTransfer.getData(VARIANT_DRAG_TYPE)
+                  if (!raw) return
+                  e.preventDefault()
+                  const order = moveVariant(ids, Number(raw), i)
+                  if (order) actions.reorderTokenVariants(token.id, order)
+                }}
+              >
+                <span
+                  className="token-variant-grip"
+                  draggable
+                  aria-label={`Arrastar ${label}`}
+                  title="Arraste para mudar a ordem (a posição é a tecla)"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(VARIANT_DRAG_TYPE, String(i))
+                    e.dataTransfer.effectAllowed = 'move'
+                  }}
+                  onDragEnd={() => setDropAt(null)}
+                >
+                  <GripVertical size={14} aria-hidden />
+                </span>
+                <img src={`/files/${v.assetKey}`} alt="" className="token-mini" draggable={false} />
+                <span className="token-variant-num">{i < 9 ? i + 1 : ''}</span>
+                {renaming === v.id ? (
+                  <input
+                    autoFocus
+                    aria-label="Nome da variação"
+                    maxLength={TOKEN_VARIANT_NAME_MAX}
+                    defaultValue={v.name ?? ''}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        actions.renameTokenVariant(token.id, v.id, e.currentTarget.value)
+                        setRenaming(null)
+                      } else if (e.key === 'Escape') {
+                        e.stopPropagation() // Esc cancela só a edição, não fecha o menu
+                        setRenaming(null)
+                      }
+                    }}
+                    onBlur={() => setRenaming(null)}
+                  />
+                ) : (
+                  <span className="token-variant-name">{label}</span>
+                )}
+                <button
+                  className="token-variant-more"
+                  aria-label={`Opções de ${label}`}
+                  aria-expanded={options === v.id}
+                  onClick={() => setOptions((o) => (o === v.id ? null : v.id))}
+                >
+                  <EllipsisVertical size={14} aria-hidden />
+                </button>
+                {options === v.id && (
+                  <div className="token-variant-options" role="menu" aria-label={`Opções de ${label}`}>
+                    <button role="menuitem" onClick={() => { setOptions(null); setRenaming(v.id) }}>
+                      Renomear
+                    </button>
+                    {token.variants.length > 1 && (
+                      <button role="menuitem" className="danger" onClick={() => confirmThen(variantDeleteConfirm(label), () => actions.deleteTokenVariant(token.id, v.id))}>
+                        Excluir variação
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <button role="menuitem" className="danger" onClick={() => confirmThen(TOKEN_DELETE_CONFIRM, () => actions.deleteToken(token.id))}>
           Apagar token
         </button>
       </div>

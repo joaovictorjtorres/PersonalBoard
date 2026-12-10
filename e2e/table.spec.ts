@@ -2183,11 +2183,86 @@ test('tokens: cria com moldura, arrasta para o mapa, adiciona variação, troca 
   // Apagar a variação atual: volta para a base para todos.
   await ana.keyboard.press('Escape')
   await tokens.first().click({ button: 'right' })
-  await ana.getByRole('menuitem', { name: 'Apagar variação 2' }).click()
+  await ana.getByRole('button', { name: 'Opções de Variação 2' }).click()
+  await ana.getByRole('menuitem', { name: 'Excluir variação' }).click()
+  await confirmDialog(ana).getByRole('button', { name: 'Excluir' }).click()
   await expect.poll(async () => ((await objects(gm)) as any[])[0].assetKey).toBe(placed.assetKey)
 
   // Mestre não vê a biblioteca da Ana.
   await gm.getByRole('tab', { name: /^Rascunho/ }).click()
   await gm.getByRole('tab', { name: 'Tokens' }).click()
   await expect(gm.getByRole('list', { name: 'Tokens' }).locator('li')).toHaveCount(0)
+})
+
+test('tokens: menu da lista mostra todas as variações, reordena arrastando, renomeia e exclui com confirmação', async ({ browser, page }) => {
+  const { tableId, playerKey } = await newTable(page)
+  const ana = await open(browser, `/t/${tableId}?debug=1#j=${playerKey}`, 'Ana')
+  const tokens = ana.getByRole('list', { name: 'Tokens' }).locator('li')
+  const editor = ana.getByRole('dialog', { name: 'Editor de token' })
+  const menu = ana.getByRole('menu', { name: 'Menu do token' })
+  const rows = menu.locator('.token-variant-row')
+
+  await ana.getByRole('tab', { name: /^Rascunho/ }).click()
+  await ana.getByRole('tab', { name: 'Tokens' }).click()
+  await ana.getByTestId('token-image-input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG })
+  await editor.getByLabel('Grossura da moldura').fill('8')
+  await editor.getByRole('button', { name: 'Criar token' }).click()
+  await expect(tokens).toHaveCount(1)
+  for (const width of ['14', '20']) {
+    await tokens.first().click({ button: 'right' })
+    await ana.getByRole('menuitem', { name: 'Adicionar variação' }).click()
+    await ana.getByTestId('token-image-input').setInputFiles({ name: `${width}.png`, mimeType: 'image/png', buffer: PNG })
+    await editor.getByLabel('Grossura da moldura').fill(width)
+    await editor.getByRole('button', { name: 'Adicionar variação' }).click()
+    await expect(editor).toBeHidden()
+  }
+  await tokens.first().dragTo(ana.locator('.konvajs-content'), { targetPosition: { x: 400, y: 300 } })
+  await expect.poll(async () => ((await objects(ana)) as any[])[0]?.token.variants.length).toBe(3)
+  const [placed] = (await objects(ana)) as any[]
+  const [k1, k2, k3] = placed.token.variants
+
+  // 1. Todas as variações, inclusive a 1.
+  await tokens.first().click({ button: 'right' })
+  await expect(rows).toHaveText([/1\s*Variação 1/, /2\s*Variação 2/, /3\s*Variação 3/])
+
+  // 2. Arrastar a 3 para o topo: nova ordem no mapa, mesma imagem.
+  await menu.getByLabel('Arrastar Variação 3').dragTo(rows.first())
+  await expect.poll(async () => ((await objects(ana)) as any[])[0].token.variants).toEqual([k3, k1, k2])
+  expect(((await objects(ana)) as any[])[0].assetKey).toBe(placed.assetKey)
+
+  // 3. Renomear a primeira.
+  await menu.getByRole('button', { name: 'Opções de Variação 1' }).click()
+  await menu.getByRole('menuitem', { name: 'Renomear' }).click()
+  await menu.getByLabel('Nome da variação').fill('Ferido')
+  await menu.getByLabel('Nome da variação').press('Enter')
+  await expect(rows.first()).toContainText('Ferido')
+
+  // 4. Excluir: cancelar não apaga; confirmar apaga.
+  await menu.getByRole('button', { name: 'Opções de Ferido' }).click()
+  await menu.getByRole('menuitem', { name: 'Excluir variação' }).click()
+  await expect(confirmDialog(ana)).toContainText("Excluir a variação 'Ferido'?")
+  await confirmDialog(ana).getByRole('button', { name: 'Cancelar' }).click()
+  await expect(confirmDialog(ana)).toBeHidden()
+  await tokens.first().click({ button: 'right' })
+  await expect(rows).toHaveCount(3)
+  await menu.getByRole('button', { name: 'Opções de Ferido' }).click()
+  await menu.getByRole('menuitem', { name: 'Excluir variação' }).click()
+  await confirmDialog(ana).getByRole('button', { name: 'Excluir' }).click()
+  await expect(confirmDialog(ana)).toBeHidden()
+  await expect.poll(async () => ((await objects(ana)) as any[])[0].token.variants).toEqual([k1, k2])
+
+  // 5. Apagar o token: cancelar mantém; confirmar tira da lista e o do mapa fica.
+  await tokens.first().click({ button: 'right' })
+  await expect(rows).toHaveCount(2)
+  await menu.getByRole('menuitem', { name: 'Apagar token' }).click()
+  await confirmDialog(ana).getByRole('button', { name: 'Cancelar' }).click()
+  await expect(confirmDialog(ana)).toBeHidden()
+  await expect(tokens).toHaveCount(1)
+  await tokens.first().click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Apagar token' }).click()
+  await expect(confirmDialog(ana)).toContainText('Apagar o token? Os que já estão no mapa continuam lá.')
+  await confirmDialog(ana).getByRole('button', { name: 'Apagar' }).click()
+  await expect(confirmDialog(ana)).toBeHidden()
+  await expect(tokens).toHaveCount(0)
+  expect(await objects(ana)).toHaveLength(1)
 })
