@@ -1578,6 +1578,14 @@ describe('TableDO — soundboard', () => {
     expect(gm.messages.filter((m) => m.t === 'soundPlayed')).toHaveLength(5)
   })
 
+  it('o 11º toque no mesmo segundo é descartado', async () => {
+    const { gm, aId } = await setup()
+    const { sound } = await seed(gm, aId)
+    for (let i = 0; i < 11; i++) gm.send({ t: 'soundPlay', soundId: sound.id })
+    await wait(400)
+    expect(gm.messages.filter((m) => m.t === 'soundPlayed')).toHaveLength(10)
+  })
+
   it('Ctrl+Q: soundStopped para todos; toque de jogador recusado; do mestre passa', async () => {
     const { gm, a, b, aId } = await setup()
     const { sound } = await seed(gm, aId)
@@ -1594,10 +1602,14 @@ describe('TableDO — soundboard', () => {
   it('acesso tirado: Ana recebe soundboard sem a pasta e não toca mais', async () => {
     const { gm, a, aId } = await setup()
     const { folder, sound } = await seed(gm, aId)
+    await a.waitFor('soundboard', (m) => m.view.folders.length === 1 && m.view.sounds.length === 1)
+    const seen = a.messages.length
     await wait(1100)
     gm.send({ t: 'folderUpdate', reqId: 's4', folderId: folder.id, access: [] })
-    const view = (await a.waitFor('soundboard', (m) => m.view.folders.length === 0 && m.view.sounds.length === 0)).view
-    expect(view.folders).toEqual([])
+    await gm.waitFor('draftAck', (m) => m.reqId === 's4')
+    for (let i = 0; i < 100 && !a.messages.slice(seen).some((m) => m.t === 'soundboard' && m.view.folders.length === 0); i++) await wait(10)
+    const after = a.messages.slice(seen).find((m) => m.t === 'soundboard')!
+    expect(after.t === 'soundboard' && after.view).toEqual({ sounds: [], folders: [] })
     a.send({ t: 'soundPlay', soundId: sound.id })
     await gm.expectNone('soundPlayed')
   })
@@ -1609,7 +1621,7 @@ describe('TableDO — soundboard', () => {
   })
 
   it('remover um membro reenvia soundboard a todos', async () => {
-    const { gm, b, aId } = await setup()
+    const { gm, b, aId, bId } = await setup()
     await seed(gm, aId)
     await wait(1100)
     const before = gm.messages.filter((m) => m.t === 'soundboard').length
@@ -1617,8 +1629,11 @@ describe('TableDO — soundboard', () => {
     await gm.waitFor('ack', (m) => m.opId === 'rm1')
     await wait(200)
     expect(gm.messages.filter((m) => m.t === 'soundboard').length).toBeGreaterThan(before)
-    const last = b.messages.filter((m) => m.t === 'soundboard').at(-1)!
-    expect(last.t).toBe('soundboard')
+    const last = gm.messages.filter((m) => m.t === 'soundboard').at(-1)!
+    if (last.t !== 'soundboard') throw new Error('unreachable')
+    expect(last.view.players?.map((p) => p.clientId)).toEqual([bId])
+    expect(last.view.folders[0]!.access).toEqual([])
+    expect(b.messages.filter((m) => m.t === 'soundboard').length).toBeGreaterThan(before)
   })
 
   it('listAssetKeys inclui os sons', async () => {
