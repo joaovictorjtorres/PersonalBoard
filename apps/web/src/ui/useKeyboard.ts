@@ -7,12 +7,23 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 }
 
+/** Ctrl+Q (ou Cmd+Q): o mestre para todos os sons. */
+export function shouldStopAllSounds(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key'>, isGm: boolean): boolean {
+  return isGm && !!(e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'q'
+}
+
 export function useKeyboard(): void {
   const store = useTableStore()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { actions, selectedId, selection, self } = store.getState()
+      // Antes do filtro de digitação: o corte de emergência vale até com o foco num campo.
+      if (shouldStopAllSounds(e, self?.role === 'gm')) {
+        e.preventDefault()
+        actions.stopAllSounds()
+        return
+      }
       if (isTypingTarget(e.target)) return
-      const { actions, selectedId, selection } = store.getState()
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         actions.undo()

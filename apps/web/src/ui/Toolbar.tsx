@@ -1,11 +1,12 @@
 import { useMemo, useRef, type MouseEvent } from 'react'
-import { Eraser, Grid3x3, Hand, ImagePlus, MousePointer2, Pencil, Ruler, Shapes, Swords, Undo2 } from 'lucide-react'
+import { Eraser, Grid3x3, Hand, ImagePlus, MousePointer2, Pencil, Ruler, Shapes, Swords, Undo2, Volume2 } from 'lucide-react'
 import { useTable, useTableActions } from '../store/context'
 import { GridPopover } from './GridPopover'
 import { PenPopover } from './PenPopover'
 import { SelectPopover } from './SelectPopover'
 import { ShapePopover } from './ShapePopover'
 import { useHoverMenus, type HoverMenuBinding } from './useHoverMenu'
+import { useSoundsOpen } from './sounds/soundsPrefs'
 
 const ICON = 18
 
@@ -14,6 +15,8 @@ export function Toolbar() {
   const penMode = useTable((s) => s.penMode)
   const isGm = useTable((s) => s.self?.role === 'gm')
   const turnsOpen = useTable((s) => s.turns.open)
+  const tableId = useTable((s) => s.meta?.id) ?? ''
+  const [soundsOpen, setSoundsOpen] = useSoundsOpen(tableId)
   const actions = useTableActions()
   const fileInput = useRef<HTMLInputElement>(null)
   // Menus abrem ao passar o mouse (e pelo botão direito / toque longo); um aberto por vez.
@@ -143,6 +146,15 @@ export function Toolbar() {
           <Swords size={ICON} aria-hidden />
         </button>
       )}
+      <button
+        aria-label="Sons"
+        title="Sons: abre ou fecha o painel de sons (só para você)"
+        aria-pressed={soundsOpen}
+        disabled={!tableId}
+        onClick={() => setSoundsOpen(!soundsOpen)}
+      >
+        <Volume2 size={ICON} aria-hidden />
+      </button>
       <button aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" onClick={() => actions.undo()}>
         <Undo2 size={ICON} aria-hidden />
       </button>

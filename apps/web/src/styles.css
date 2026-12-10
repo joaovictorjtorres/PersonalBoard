@@ -242,3 +242,20 @@ a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e
 .token-variant-row input { flex: 1; }
 .token-variant-more { padding: 2px; display: flex; }
 .token-variant-options { position: fixed; z-index: 10; display: flex; flex-direction: column; padding: 4px; background: #23262e; border: 1px solid #3a3e48; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
+
+/* Painel Sons */
+.turns-window.sounds-window { width: 360px; }
+.sound-volume { display: flex; align-items: center; gap: 8px; }
+.sound-volume input[type='range'] { flex: 1 1 auto; min-width: 0; padding: 0; }
+.sound-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.sound-tabs button[aria-selected='true'] { background: #3a3c45; border-color: #d4af37; }
+.sound-tab-input { width: 110px; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; max-height: 40vh; overflow-y: auto; }
+.sound-pad { min-height: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sound-pad.pulse { background: #d4af37; color: #1e1f24; }
+.sound-pad:disabled { opacity: 0.4; }
+.sound-pager { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.sound-upload { display: flex; }
+.sound-empty, .sound-blocked { margin: 0; opacity: 0.8; }
+.sound-menu-volume { display: grid; gap: 4px; }
+.sound-unlock { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; cursor: pointer; }

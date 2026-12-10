@@ -15,6 +15,7 @@ import { NICKNAME_TAKEN, NicknameModal } from './NicknameModal'
 import { SelectionContextMenu } from './SelectionContextMenu'
 import { Toasts } from './Toasts'
 import { Toolbar } from './Toolbar'
+import { SoundsLayer } from './sounds/SoundsPanel'
 import { TurnsWindow } from './turns/TurnsWindow'
 import { useKeyboard } from './useKeyboard'
 
@@ -113,6 +114,7 @@ function TableView({ tableId }: { tableId: string }) {
         <strong>{name ?? '…'}</strong>
       </div>
       <TurnsWindow />
+      <SoundsLayer />
       <RightColumn tableId={tableId} />
       <ObjectContextMenu />
       <SelectionContextMenu />
