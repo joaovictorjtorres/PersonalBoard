@@ -5,6 +5,9 @@ import {
   type ChatEntry,
   type DraftEntry,
   type TokenEntry,
+  type SoundboardView,
+  EMPTY_SOUNDBOARD,
+  SOUND_MASTER_DEFAULT_VOLUME,
   type Layer,
   type Member,
   type ServerErrorReason,
@@ -164,6 +167,20 @@ export interface TableState {
   draftPending: Record<string, true>
   /** Minha biblioteca de tokens (só minha; vem do servidor). */
   tokens: TokenEntry[]
+  /** Soundboard visível para mim (o jogador só vê o que foi liberado). */
+  soundboard: SoundboardView
+  /** Todas as chaves de áudio da mesa (para baixar antes). */
+  soundKeys: string[]
+  /** performance.now() até quando o toque está bloqueado depois de "parar tudo". */
+  soundBlockedUntil: number
+  /** Contador de toques por som (faz o pad piscar). */
+  soundPulse: Record<string, number>
+  /** Toques recebidos (depuração). */
+  soundsReceived: number
+  /** Volume geral, 0 a 100 (só deste navegador). */
+  soundVolume: number
+  /** O navegador bloqueou o áudio: precisa de um clique. */
+  soundUnlockNeeded: boolean
   /** Pessoa escolhida em Privado (clientId) ou null. */
   chatPeer: string | null
   /** Não lidas por aba; ausente = 0. */
@@ -235,6 +252,13 @@ export function makeInitialState(): TableState {
     drafts: [],
     draftPending: {},
     tokens: [],
+    soundboard: EMPTY_SOUNDBOARD,
+    soundKeys: [],
+    soundBlockedUntil: 0,
+    soundPulse: {},
+    soundsReceived: 0,
+    soundVolume: SOUND_MASTER_DEFAULT_VOLUME,
+    soundUnlockNeeded: false,
     chatPeer: null,
     chatUnread: {},
     chatOpen: true,

@@ -21,6 +21,8 @@ export function DebugPanel() {
       ops pendentes: {Object.keys(s.pending).length}
       <br />
       objetos: {Object.keys(s.objects).length}
+      <br />
+      sons recebidos: {s.soundsReceived}
     </div>
   )
 }

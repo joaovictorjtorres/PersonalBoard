@@ -23,6 +23,7 @@ import {
   type ServerMessage,
   type TableObject,
   DRAFT_LIMIT,
+  EMPTY_SOUNDBOARD,
   TOKEN_LIMIT,
   TOKEN_VARIANT_LIMIT,
   type DraftRejectReason,
@@ -539,6 +540,9 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
         drafts: snap.drafts ?? [],
         draftPending: {},
         tokens: snap.tokens ?? [],
+        soundboard: snap.soundboard ?? EMPTY_SOUNDBOARD,
+        soundKeys: snap.soundKeys ?? [],
+        soundBlockedUntil: snap.soundBlockMs ? performance.now() + snap.soundBlockMs : 0,
         confirmedTurns: snap.turns ?? defaultTurns(),
         activeLayerId,
         selectedId: s.selectedId && objects[s.selectedId] ? s.selectedId : null,
@@ -794,11 +798,15 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
     case 'tokenRemoved':
       return { ...s, tokens: s.tokens.filter((t) => t.id !== msg.id) }
 
-    // Tratados pela store do soundboard (tarefas seguintes).
+    // O áudio em si é tocado pela store (tableStore); aqui só o estado.
     case 'soundboard':
+      return { ...s, soundboard: msg.view, soundKeys: msg.soundKeys }
+
     case 'soundPlayed':
+      return { ...s, soundPulse: { ...s.soundPulse, [msg.soundId]: (s.soundPulse[msg.soundId] ?? 0) + 1 }, soundsReceived: s.soundsReceived + 1 }
+
     case 'soundStopped':
-      return s
+      return { ...s, soundBlockedUntil: performance.now() + msg.blockMs }
 
     case 'draftRemoved':
       return { ...s, drafts: s.drafts.filter((d) => d.id !== msg.id) }

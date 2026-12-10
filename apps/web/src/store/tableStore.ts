@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nanoid } from 'nanoid'
 import type { Box, ChatChannel, ClientMessage, Control, MemberPatch, ObjectOp, Op, Point, Presence, RollPreset, RollRequest, SettingsPatch, ShapeKind, TokenFrame } from '@mesa/shared'
-import { BATCH_MAX, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TOKEN_VARIANT_NAME_MAX, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
+import { BATCH_MAX, SOUND_MAX_SECONDS, CHAT_TEXT_MAX, DEFAULT_LAYER_NAME, RULER_THROTTLE_MS, TOKEN_VARIANT_NAME_MAX, TURNS_MAX, canControl, parseCommand, snapToGrid } from '@mesa/shared'
 import { SyncClient, type SyncClientOptions } from '../sync/SyncClient'
 import { throttle, type Throttled } from '../lib/throttle'
 import {
@@ -32,6 +32,9 @@ import { reconcileSelection } from '../selection/reconcile'
 import { loadSelectPrefs, saveSelectPrefs } from '../lib/selectPrefs'
 import { topZ } from './zorder'
 import { playDmSound } from '../lib/dmSound'
+import { SoundPlayer } from '../lib/soundPlayer'
+import { isAllowedAudio, soundNameFromFile } from '../lib/soundFile'
+import { readSoundVolume, writeSoundVolume } from '../lib/soundPrefs'
 import { normalizeDiceConfig, toRollRequest, type DiceConfig } from '../lib/dice-config'
 
 export interface TableActions {
@@ -135,17 +138,50 @@ export interface TableActions {
   closeSelectionMenu(): void
   setSelectShape(shape: SelectShape): void
   setSelectAllLayers(value: boolean): void
+  /** Sons: valida tipo e duração de cada arquivo, envia e cria o som (opcionalmente já numa pasta). */
+  uploadSounds(files: File[], folderId: string | null): Promise<void>
+  playSound(soundId: string): void
+  stopAllSounds(): void
+  updateSound(soundId: string, patch: { name?: string; volume?: number }): void
+  deleteSound(soundId: string): void
+  setSoundInFolder(folderId: string, soundId: string, inFolder: boolean): void
+  addFolder(name: string): void
+  updateFolder(folderId: string, patch: { name?: string; access?: string[] }): void
+  deleteFolder(folderId: string): void
+  setSoundVolume(v: number): void
+  unlockSound(): void
 }
+
+export type SoundPlayerLike = Pick<SoundPlayer, 'preload' | 'play' | 'stopAll' | 'setMasterVolume' | 'unlock'>
 
 export type TableStoreState = TableState & { actions: TableActions }
 export type TableStore = StoreApi<TableStoreState>
 
 export function createTableStore(
   tableId: string,
-  deps: { createSocket?: SyncClientOptions['createSocket']; onDmReceived?: () => void } = {},
+  deps: { createSocket?: SyncClientOptions['createSocket']; onDmReceived?: () => void; soundPlayer?: () => SoundPlayerLike } = {},
 ): TableStore {
   const onDmReceived = deps.onDmReceived ?? playDmSound
   let sync: SyncClient | null = null
+  // O player nasce no primeiro uso (o AudioContext não existe fora do navegador).
+  let player: SoundPlayerLike | null = null
+  const getPlayer = (): SoundPlayerLike => {
+    if (!player) {
+      player =
+        deps.soundPlayer?.() ??
+        new SoundPlayer(
+          () => new AudioContext(),
+          async (key) => {
+            const res = await fetch('/files/' + key)
+            if (!res.ok) throw new Error('fetch_' + res.status)
+            return res.arrayBuffer()
+          },
+          () => store.setState({ soundUnlockNeeded: true }),
+        )
+      player.setMasterVolume(readSoundVolume())
+    }
+    return player
+  }
   const dragThrottles = new Map<string, Throttled<[Geometry]>>()
   let writes = 0
   let authRetried = false
@@ -296,6 +332,11 @@ export function createTableStore(
             }
             if (msg.t === 'chat' && msg.channel !== 'table' && msg.entry.authorId !== get().self?.clientId) onDmReceived()
             set((s) => reconcileSelection(s, reduceServer(s, msg, Date.now())))
+            if (msg.t === 'welcome' || msg.t === 'soundboard') {
+              const keys = get().soundKeys
+              if (keys.length > 0) getPlayer().preload(keys)
+            } else if (msg.t === 'soundPlayed') getPlayer().play(msg.assetKey, msg.volume)
+            else if (msg.t === 'soundStopped') getPlayer().stopAll()
           },
           onStatus: (status) => {
             if (sync === client) set((s) => reduceStatus(s, status))
@@ -556,6 +597,63 @@ export function createTableStore(
         if (!o || o.type !== 'image' || !o.token || o.assetKey === assetKey) return
         actions.submit({ kind: 'update', id: objectId, patch: { assetKey } })
       },
+      async uploadSounds(files, folderId) {
+        let ctx: AudioContext | null = null
+        try {
+          for (const file of files) {
+            if (!isAllowedAudio(file.type)) {
+              set((s) => addToast(s, 'Formato não suportado'))
+              continue
+            }
+            try {
+              ctx ??= new AudioContext()
+              const buf = await ctx.decodeAudioData(await file.arrayBuffer())
+              if (buf.duration > SOUND_MAX_SECONDS) {
+                set((s) => addToast(s, 'Som longo demais (máx. 30 s)'))
+                continue
+              }
+            } catch {
+              set((s) => addToast(s, 'Formato não suportado'))
+              continue
+            }
+            const assetKey = await uploadTokenImage(file)
+            if (assetKey === null) continue
+            sendDraft((reqId) => ({ t: 'soundAdd', reqId, assetKey, name: soundNameFromFile(file.name), ...(folderId ? { folderId } : {}) }), 's')
+          }
+        } finally {
+          void ctx?.close().catch(() => {})
+        }
+      },
+      playSound: (soundId) => sync?.send({ t: 'soundPlay', soundId }),
+      stopAllSounds: () => sync?.send({ t: 'soundStopAll' }),
+      updateSound(soundId, patch) {
+        sendDraft((reqId) => ({ t: 'soundUpdate', reqId, soundId, ...patch }), 's')
+      },
+      deleteSound(soundId) {
+        sendDraft((reqId) => ({ t: 'soundDelete', reqId, soundId }), 's')
+      },
+      setSoundInFolder(folderId, soundId, inFolder) {
+        sendDraft((reqId) => ({ t: 'folderSound', reqId, folderId, soundId, inFolder }), 's')
+      },
+      addFolder(name) {
+        sendDraft((reqId) => ({ t: 'folderAdd', reqId, name }), 's')
+      },
+      updateFolder(folderId, patch) {
+        sendDraft((reqId) => ({ t: 'folderUpdate', reqId, folderId, ...patch }), 's')
+      },
+      deleteFolder(folderId) {
+        sendDraft((reqId) => ({ t: 'folderDelete', reqId, folderId }), 's')
+      },
+      setSoundVolume(v) {
+        const vol = Math.round(Math.min(100, Math.max(0, v)))
+        writeSoundVolume(vol)
+        getPlayer().setMasterVolume(vol)
+        set({ soundVolume: vol })
+      },
+      unlockSound() {
+        getPlayer().unlock()
+        set({ soundUnlockNeeded: false })
+      },
       setDiceConfig(config) {
         set({ diceConfig: normalizeDiceConfig(config) })
       },
@@ -693,7 +791,7 @@ export function createTableStore(
       },
     }
 
-    return { ...makeInitialState(), ...loadSelectPrefs(), actions }
+    return { ...makeInitialState(), ...loadSelectPrefs(), soundVolume: readSoundVolume(), actions }
   })
 
   // Qualquer caminho que zere o deslocamento (soltar, Esc, trocar de ferramenta, recusa) encerra o contorno.
