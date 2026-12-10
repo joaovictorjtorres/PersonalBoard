@@ -111,4 +111,40 @@ export function checkStoreContract(store: TableStore): void {
   store.deleteTokensOf('A')
   expect(store.listTokens('A')).toEqual([])
   expect(store.listTokens('B').map((t) => t.id)).toEqual(['tk3'])
+
+  // sons e pastas: ordem de criação, substituir mantém a posição, apagar, chaves sem repetir
+  checkSoundsAndFolders(store)
+}
+
+function checkSoundsAndFolders(store: TableStore): void {
+  const s = (id: string, key: string) => ({ id, name: id, assetKey: key.repeat(64), volume: 80, at: 1, by: 'A' })
+  const sA = s('s1', 'a')
+  const sB = s('s2', 'b')
+  const sC = s('s3', 'a')
+  expect(store.listSounds()).toEqual([])
+  store.putSound(sA)
+  store.putSound(sB)
+  store.putSound(sC)
+  store.putSound({ ...sA, name: 'editado' })
+  expect(store.listSounds().map((x) => x.id)).toEqual(['s1', 's2', 's3'])
+  expect(store.getSound('s1')?.name).toBe('editado')
+  expect(store.getSound('nada')).toBeNull()
+  expect(store.listSoundKeys().sort()).toEqual(['a'.repeat(64), 'b'.repeat(64)])
+  store.deleteSound('s2')
+  expect(store.listSounds().map((x) => x.id)).toEqual(['s1', 's3'])
+  expect(store.listSoundKeys()).toEqual(['a'.repeat(64)])
+
+  const f1 = { id: 'f1', name: 'Combate', soundIds: ['s1'], access: [] }
+  const f2 = { id: 'f2', name: 'Clima', soundIds: [], access: ['A'] }
+  const f3 = { id: 'f3', name: 'Taverna', soundIds: ['s3'], access: [] }
+  expect(store.listSoundFolders()).toEqual([])
+  store.putSoundFolder(f1)
+  store.putSoundFolder(f2)
+  store.putSoundFolder(f3)
+  store.putSoundFolder({ ...f1, name: 'Batalha' })
+  expect(store.listSoundFolders().map((x) => x.id)).toEqual(['f1', 'f2', 'f3'])
+  expect(store.getSoundFolder('f1')?.name).toBe('Batalha')
+  expect(store.getSoundFolder('nada')).toBeNull()
+  store.deleteSoundFolder('f2')
+  expect(store.listSoundFolders().map((x) => x.id)).toEqual(['f1', 'f3'])
 }

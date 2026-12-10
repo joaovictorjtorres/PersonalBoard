@@ -1,4 +1,4 @@
-import type { ChatEntry, DraftEntry, Layer, TokenEntry, Role, TableObject, TableSettings, Turns } from '@mesa/shared'
+import type { ChatEntry, DraftEntry, Layer, TokenEntry, Role, SoundEntry, SoundFolder, TableObject, TableSettings, Turns } from '@mesa/shared'
 
 export interface TableMeta {
   id: string
@@ -76,4 +76,17 @@ export interface TableStore {
   deleteTokensOf(clientId: string): void
   /** Chaves de todas as variações de todas as bibliotecas (limpeza de arquivos). */
   listTokenImageKeys(): string[]
+  /** Sons da mesa, em ordem de criação. */
+  listSounds(): SoundEntry[]
+  getSound(id: string): SoundEntry | null
+  /** Cria ou substitui pelo id (substituir mantém a posição). */
+  putSound(s: SoundEntry): void
+  deleteSound(id: string): void
+  /** Pastas de sons, em ordem de criação. */
+  listSoundFolders(): SoundFolder[]
+  getSoundFolder(id: string): SoundFolder | null
+  putSoundFolder(f: SoundFolder): void
+  deleteSoundFolder(id: string): void
+  /** assetKey de todos os sons, sem repetir (limpeza de arquivos). */
+  listSoundKeys(): string[]
 }

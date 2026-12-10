@@ -6,6 +6,8 @@ import {
   type ChatEntry,
   type DraftEntry,
   type TokenEntry,
+  type SoundEntry,
+  type SoundFolder,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -30,6 +32,8 @@ export class SqlStore implements TableStore {
     sql.exec('CREATE INDEX IF NOT EXISTS drafts_client ON drafts (client_id, seq)')
     sql.exec('CREATE TABLE IF NOT EXISTS tokens (id TEXT NOT NULL, client_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (client_id, id))')
     sql.exec('CREATE INDEX IF NOT EXISTS tokens_client ON tokens (client_id, seq)')
+    sql.exec('CREATE TABLE IF NOT EXISTS sounds (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, data TEXT NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS sound_folders (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, data TEXT NOT NULL)')
   }
 
   getMeta(): TableMeta | null {
@@ -260,5 +264,49 @@ export class SqlStore implements TableStore {
       .exec<{ data: string }>('SELECT data FROM tokens')
       .toArray()
       .flatMap((r) => (JSON.parse(r.data) as TokenEntry).variants.map((v) => v.assetKey))
+  }
+
+  listSounds(): SoundEntry[] {
+    return this.sql.exec<{ data: string }>('SELECT data FROM sounds ORDER BY seq').toArray().map((r) => JSON.parse(r.data) as SoundEntry)
+  }
+
+  getSound(id: string): SoundEntry | null {
+    const row = this.sql.exec<{ data: string }>('SELECT data FROM sounds WHERE id = ?', id).toArray()[0]
+    return row ? (JSON.parse(row.data) as SoundEntry) : null
+  }
+
+  putSound(s: SoundEntry): void {
+    const data = JSON.stringify(s)
+    const updated = this.sql.exec('UPDATE sounds SET data = ? WHERE id = ?', data, s.id).rowsWritten
+    if (updated > 0) return
+    this.sql.exec('INSERT INTO sounds (id, seq, data) VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM sounds), ?)', s.id, data)
+  }
+
+  deleteSound(id: string): void {
+    this.sql.exec('DELETE FROM sounds WHERE id = ?', id)
+  }
+
+  listSoundFolders(): SoundFolder[] {
+    return this.sql.exec<{ data: string }>('SELECT data FROM sound_folders ORDER BY seq').toArray().map((r) => JSON.parse(r.data) as SoundFolder)
+  }
+
+  getSoundFolder(id: string): SoundFolder | null {
+    const row = this.sql.exec<{ data: string }>('SELECT data FROM sound_folders WHERE id = ?', id).toArray()[0]
+    return row ? (JSON.parse(row.data) as SoundFolder) : null
+  }
+
+  putSoundFolder(f: SoundFolder): void {
+    const data = JSON.stringify(f)
+    const updated = this.sql.exec('UPDATE sound_folders SET data = ? WHERE id = ?', data, f.id).rowsWritten
+    if (updated > 0) return
+    this.sql.exec('INSERT INTO sound_folders (id, seq, data) VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM sound_folders), ?)', f.id, data)
+  }
+
+  deleteSoundFolder(id: string): void {
+    this.sql.exec('DELETE FROM sound_folders WHERE id = ?', id)
+  }
+
+  listSoundKeys(): string[] {
+    return [...new Set(this.listSounds().map((s) => s.assetKey))]
   }
 }

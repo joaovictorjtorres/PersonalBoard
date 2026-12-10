@@ -6,6 +6,8 @@ import {
   type ChatEntry,
   type DraftEntry,
   type TokenEntry,
+  type SoundEntry,
+  type SoundFolder,
   type Layer,
   type TableObject,
   type TableSettings,
@@ -28,6 +30,8 @@ export class MemoryStore implements TableStore {
   /** clientId → notas em ordem de criação. */
   private drafts = new Map<string, DraftEntry[]>()
   private tokens = new Map<string, TokenEntry[]>()
+  private sounds: SoundEntry[] = []
+  private soundFolders: SoundFolder[] = []
 
   getMeta() { return this.meta }
 
@@ -116,6 +120,22 @@ export class MemoryStore implements TableStore {
   countTokens(clientId: string) { return this.tokens.get(clientId)?.length ?? 0 }
   deleteTokensOf(clientId: string) { this.tokens.delete(clientId) }
   listTokenImageKeys() { return [...this.tokens.values()].flat().flatMap((t) => t.variants.map((v) => v.assetKey)) }
+
+  listSounds() { return [...this.sounds] }
+  getSound(id: string) { return this.sounds.find((s) => s.id === id) ?? null }
+  putSound(s: SoundEntry) {
+    const i = this.sounds.findIndex((x) => x.id === s.id)
+    this.sounds = i >= 0 ? this.sounds.map((x, j) => (j === i ? s : x)) : [...this.sounds, s]
+  }
+  deleteSound(id: string) { this.sounds = this.sounds.filter((s) => s.id !== id) }
+  listSoundFolders() { return [...this.soundFolders] }
+  getSoundFolder(id: string) { return this.soundFolders.find((f) => f.id === id) ?? null }
+  putSoundFolder(f: SoundFolder) {
+    const i = this.soundFolders.findIndex((x) => x.id === f.id)
+    this.soundFolders = i >= 0 ? this.soundFolders.map((x, j) => (j === i ? f : x)) : [...this.soundFolders, f]
+  }
+  deleteSoundFolder(id: string) { this.soundFolders = this.soundFolders.filter((f) => f.id !== id) }
+  listSoundKeys() { return [...new Set(this.sounds.map((s) => s.assetKey))] }
 
   getTurns() { return structuredClone(this.turns) }
   putTurns(turns: Turns) { this.turns = structuredClone(turns) }
