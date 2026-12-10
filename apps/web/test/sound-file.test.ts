@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAllowedAudio, pageSlice, soundNameFromFile } from '../src/lib/soundFile'
+import { soundFileProblem, isAllowedAudio, pageSlice, soundNameFromFile } from '../src/lib/soundFile'
 
 describe('soundFile', () => {
   it('nome a partir do arquivo', () => {
@@ -10,6 +10,11 @@ describe('soundFile', () => {
   it('tipos aceitos', () => {
     expect(isAllowedAudio('audio/mpeg')).toBe(true)
     expect(isAllowedAudio('audio/flac')).toBe(false)
+  })
+  it('soundFileProblem: tipo e tamanho', () => {
+    expect(soundFileProblem({ type: 'audio/mpeg', size: 100 })).toBeNull()
+    expect(soundFileProblem({ type: 'audio/flac', size: 100 })).toBe('Formato não suportado')
+    expect(soundFileProblem({ type: 'audio/mpeg', size: 10 * 1024 * 1024 + 1 })).toBe('Som grande demais (máx. 10 MB)')
   })
   it('pageSlice: 20 por página e página corrigida', () => {
     const items = Array.from({ length: 45 }, (_, i) => i)

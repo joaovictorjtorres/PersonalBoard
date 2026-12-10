@@ -24,6 +24,8 @@ import {
   type TableObject,
   DRAFT_LIMIT,
   EMPTY_SOUNDBOARD,
+  SOUND_LIMIT,
+  SOUND_FOLDER_LIMIT,
   TOKEN_LIMIT,
   TOKEN_VARIANT_LIMIT,
   type DraftRejectReason,
@@ -815,18 +817,20 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
       return { ...s, draftPending: omit(s.draftPending, msg.reqId) }
 
     case 'draftReject':
-      return addToast({ ...s, draftPending: omit(s.draftPending, msg.reqId) }, draftRejectText(msg.reason, msg.reqId.startsWith('k_')))
+      return addToast({ ...s, draftPending: omit(s.draftPending, msg.reqId) }, draftRejectText(msg.reason, msg.reqId.startsWith('s_') ? 'sound' : msg.reqId.startsWith('k_') ? 'token' : 'note'))
   }
 }
 
 /** `token`: pedido da biblioteca de tokens (reqId começa com k_). */
-export function draftRejectText(reason: DraftRejectReason, token = false): string {
+export function draftRejectText(reason: DraftRejectReason, kind: 'note' | 'token' | 'sound' = 'note'): string {
   if (reason === 'tokens_full') return `Limite de ${TOKEN_LIMIT} tokens`
   if (reason === 'variants_full') return `Limite de ${TOKEN_VARIANT_LIMIT} variações`
   if (reason === 'full') return `Rascunho cheio (${DRAFT_LIMIT} notas). Apague alguma.`
   if (reason === 'rate_limited') return 'Devagar…'
   if (reason === 'forbidden') return 'Sem permissão'
-  if (reason === 'sounds_full') return 'Limite de 300 sons'
-  if (reason === 'folders_full') return 'Limite de 30 pastas'
-  return token ? 'Não foi possível salvar o token' : 'Não foi possível salvar a nota'
+  if (reason === 'sounds_full') return `Limite de ${SOUND_LIMIT} sons`
+  if (reason === 'folders_full') return `Limite de ${SOUND_FOLDER_LIMIT} pastas`
+  if (kind === 'sound' && reason === 'not_found') return 'Som ou pasta não encontrado'
+  if (kind === 'sound') return 'Não foi possível salvar o som'
+  return kind === 'token' ? 'Não foi possível salvar o token' : 'Não foi possível salvar a nota'
 }

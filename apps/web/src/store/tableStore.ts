@@ -33,7 +33,7 @@ import { loadSelectPrefs, saveSelectPrefs } from '../lib/selectPrefs'
 import { topZ } from './zorder'
 import { playDmSound } from '../lib/dmSound'
 import { SoundPlayer } from '../lib/soundPlayer'
-import { isAllowedAudio, soundNameFromFile } from '../lib/soundFile'
+import { soundFileProblem, soundNameFromFile } from '../lib/soundFile'
 import { readSoundVolume, writeSoundVolume } from '../lib/soundPrefs'
 import { normalizeDiceConfig, toRollRequest, type DiceConfig } from '../lib/dice-config'
 
@@ -152,6 +152,8 @@ export interface TableActions {
   unlockSound(): void
 }
 
+const SOUND_ADD_GAP_MS = 250
+
 export type SoundPlayerLike = Pick<SoundPlayer, 'preload' | 'play' | 'stopAll' | 'setMasterVolume' | 'unlock'>
 
 export type TableStoreState = TableState & { actions: TableActions }
@@ -165,6 +167,7 @@ export function createTableStore(
   let sync: SyncClient | null = null
   // O player nasce no primeiro uso (o AudioContext não existe fora do navegador).
   let player: SoundPlayerLike | null = null
+  let lastSoundAdd = 0
   const getPlayer = (): SoundPlayerLike => {
     if (!player) {
       player =
@@ -601,8 +604,9 @@ export function createTableStore(
         let ctx: AudioContext | null = null
         try {
           for (const file of files) {
-            if (!isAllowedAudio(file.type)) {
-              set((s) => addToast(s, 'Formato não suportado'))
+            const problem = soundFileProblem(file)
+            if (problem) {
+              set((s) => addToast(s, problem))
               continue
             }
             try {
@@ -616,8 +620,21 @@ export function createTableStore(
               set((s) => addToast(s, 'Formato não suportado'))
               continue
             }
-            const assetKey = await uploadTokenImage(file)
-            if (assetKey === null) continue
+            if (get().status !== 'open' || !sync) {
+              set((s) => addToast(s, 'Sem conexão. Aguarde reconectar'))
+              break
+            }
+            let assetKey: string
+            try {
+              assetKey = await uploadAsset(tableId, file)
+            } catch (err) {
+              set((s) => addToast(s, err instanceof Error && err.message === 'upload_failed_413' ? 'Som grande demais (máx. 10 MB)' : 'Falha ao enviar o som'))
+              continue
+            }
+            // O servidor aceita 5 ações da biblioteca por segundo: no máximo 4 sons por segundo.
+            const wait = lastSoundAdd + SOUND_ADD_GAP_MS - Date.now()
+            if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+            lastSoundAdd = Date.now()
             sendDraft((reqId) => ({ t: 'soundAdd', reqId, assetKey, name: soundNameFromFile(file.name), ...(folderId ? { folderId } : {}) }), 's')
           }
         } finally {

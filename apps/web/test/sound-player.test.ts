@@ -84,11 +84,20 @@ describe('SoundPlayer', () => {
     await tick()
     expect(t.sources).toHaveLength(1)
   })
+  it('depois de unlock, contexto ainda suspenso avisa de novo', async () => {
+    const t = setup({ state: 'suspended' })
+    t.ctx.resume = async () => {}
+    t.player.play('a', 100)
+    t.player.unlock()
+    t.player.play('a', 100)
+    expect(t.onNeedsUnlock).toHaveBeenCalledTimes(2)
+  })
   it('stopAll para todas as fontes ativas', async () => {
     const t = setup()
     t.player.play('a', 100)
     t.player.play('b', 100)
     await tick()
+    expect(t.sources).toHaveLength(2)
     t.player.stopAll()
     expect(t.sources.every((s) => s.stop.mock.calls.length === 1)).toBe(true)
   })

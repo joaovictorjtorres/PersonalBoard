@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LAYERS, DEFAULT_SETTINGS, type Member, type ServerMessage, type SoundboardView } from '@mesa/shared'
 import type { WebSocketLike } from '../src/sync/SyncClient'
+import { draftRejectText } from '../src/store/reducers'
 import { createTableStore } from '../src/store/tableStore'
 
 class FakeSocket implements WebSocketLike {
@@ -98,5 +99,42 @@ describe('soundboard no store', () => {
     expect(localStorage.getItem('mesa:soundVolume')).toBe('35')
     expect(player.setMasterVolume).toHaveBeenCalledWith(35)
     expect(store.getState().soundVolume).toBe(35)
+  })
+
+  it('recusas de som têm texto próprio', () => {
+    expect(draftRejectText('forbidden', 'sound')).toBe('Sem permissão')
+    expect(draftRejectText('sounds_full', 'sound')).toBe('Limite de 300 sons')
+    expect(draftRejectText('folders_full', 'sound')).toBe('Limite de 30 pastas')
+    expect(draftRejectText('rate_limited', 'sound')).toBe('Devagar…')
+    expect(draftRejectText('not_found', 'sound')).toBe('Som ou pasta não encontrado')
+    expect(draftRejectText('invalid', 'sound')).toBe('Não foi possível salvar o som')
+    expect(draftRejectText('invalid')).toBe('Não foi possível salvar a nota')
+  })
+  it('reject s_ vira aviso de som', () => {
+    const store = connected()
+    store.getState().actions.addFolder('P')
+    const reqId = sent().at(-1).reqId
+    FakeSocket.all[0].receive({ t: 'draftReject', reqId, reason: 'invalid' })
+    expect(store.getState().toasts.at(-1)?.text).toBe('Não foi possível salvar o som')
+  })
+
+  it('upload em lote: no máximo 4 soundAdd por segundo', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('AudioContext', class { decodeAudioData = async () => ({ duration: 1 }); close = async () => {} })
+      vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ assetKey: K }) }))
+      const store = connected()
+      const mk = (n: string) => ({ name: n, type: 'audio/mpeg', size: 10, arrayBuffer: async () => new ArrayBuffer(1) }) as unknown as File
+      const done = store.getState().actions.uploadSounds([mk('a.mp3'), mk('b.mp3'), mk('c.mp3')], null)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sent().filter((m) => m.t === 'soundAdd')).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(260)
+      expect(sent().filter((m) => m.t === 'soundAdd')).toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(260)
+      await done
+      expect(sent().filter((m) => m.t === 'soundAdd')).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
