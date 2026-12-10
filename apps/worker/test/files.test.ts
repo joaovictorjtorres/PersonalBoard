@@ -52,6 +52,14 @@ describe('assets', () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(GIF_1x1)
   })
 
+  it('aceita áudio mpeg com 201 e recusa flac com 415', async () => {
+    const { tableId } = await createTable()
+    const res = await upload(tableId, Uint8Array.from([0xff, 0xfb, 0x90, 0x00]), 'audio/mpeg')
+    expect(res.status).toBe(201)
+    expect((await res.json<{ assetKey: string }>()).assetKey).toMatch(/^[a-f0-9]{64}$/)
+    expect((await upload(tableId, Uint8Array.from([0x66, 0x4c, 0x61, 0x43]), 'audio/flac')).status).toBe(415)
+  })
+
   // Review Focus #5
   it('recusa arquivo maior que 10 MB com 413 e não grava', async () => {
     const { tableId } = await createTable()

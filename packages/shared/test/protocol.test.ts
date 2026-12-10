@@ -375,3 +375,49 @@ describe('tokens', () => {
     expect([TOKEN_LIMIT, TOKEN_VARIANT_LIMIT, TOKEN_VARIANT_STORED_MAX]).toEqual([100, 9, 10])
   })
 })
+
+describe('soundboard', () => {
+  const ok = (m: unknown) => ClientMessageSchema.safeParse(m).success
+  const valid = [
+    { t: 'soundAdd', reqId: 's_1', assetKey: 'a'.repeat(64), name: 'Espada', folderId: 'f1' },
+    { t: 'soundAdd', reqId: 's_1', assetKey: 'a'.repeat(64), name: 'Espada' },
+    { t: 'soundUpdate', reqId: 's_1', soundId: 'x', name: 'Novo', volume: 50 },
+    { t: 'soundDelete', reqId: 's_1', soundId: 'x' },
+    { t: 'folderAdd', reqId: 's_1', name: 'Combate' },
+    { t: 'folderUpdate', reqId: 's_1', folderId: 'f1', name: 'Nova', access: ['c1', 'c2'] },
+    { t: 'folderDelete', reqId: 's_1', folderId: 'f1' },
+    { t: 'folderSound', reqId: 's_1', folderId: 'f1', soundId: 'x', inFolder: true },
+    { t: 'soundPlay', soundId: 'x' },
+    { t: 'soundStopAll' },
+  ]
+
+  it('mensagens válidas passam', () => {
+    for (const m of valid) expect(ok(m), JSON.stringify(m)).toBe(true)
+  })
+
+  it('nome vazio, só espaços ou com 41 caracteres é recusado', () => {
+    for (const name of ['', ' '.repeat(3), 'x'.repeat(41)]) {
+      expect(ok({ t: 'folderAdd', reqId: 'r', name })).toBe(false)
+      expect(ok({ t: 'soundAdd', reqId: 'r', assetKey: 'a'.repeat(64), name })).toBe(false)
+      expect(ok({ t: 'soundUpdate', reqId: 'r', soundId: 'x', name })).toBe(false)
+      expect(ok({ t: 'folderUpdate', reqId: 'r', folderId: 'f', name })).toBe(false)
+    }
+  })
+
+  it('volume é inteiro de 0 a 100', () => {
+    for (const volume of [101, -1, 50.5]) expect(ok({ t: 'soundUpdate', reqId: 'r', soundId: 'x', volume })).toBe(false)
+    for (const volume of [0, 100]) expect(ok({ t: 'soundUpdate', reqId: 'r', soundId: 'x', volume })).toBe(true)
+  })
+
+  it('access tem no máximo 100 ids', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`)
+    expect(ok({ t: 'folderUpdate', reqId: 'r', folderId: 'f', access: ids(100) })).toBe(true)
+    expect(ok({ t: 'folderUpdate', reqId: 'r', folderId: 'f', access: ids(101) })).toBe(false)
+  })
+
+  it('readDraftReqId cobre as mensagens com reqId, não soundPlay', () => {
+    expect(readDraftReqId({ t: 'folderSound', reqId: 's_1' })).toBe('s_1')
+    expect(readDraftReqId({ t: 'soundAdd', reqId: 's_2' })).toBe('s_2')
+    expect(readDraftReqId({ t: 'soundPlay', soundId: 'x' })).toBeNull()
+  })
+})

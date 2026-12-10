@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS, TOKEN_VARIANT_NAME_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
+import { ASSET_KEY_RE, BATCH_MAX, DICE_MAX_COUNT, LAYER_NAME_MAX, NOTE_MAX, RULER_MAX_POINTS, SOUND_NAME_MAX, TOKEN_VARIANT_NAME_MAX, TOKEN_VARIANT_STORED_MAX } from './constants'
 import {
   ChatChannelSchema,
   ChatImageSideSchema,
@@ -11,6 +11,7 @@ import {
 import { RollRequestSchema } from './dice'
 import { DraftBodySchema, type DraftEntry, type DraftRejectReason } from './draft'
 import { TokenFrameSchema, type TokenEntry } from './token'
+import type { SoundboardView } from './sound'
 import {
   ColorSchema,
   IdSchema,
@@ -195,6 +196,8 @@ const HelloSchema = z.object({
 export type HelloMessage = z.infer<typeof HelloSchema>
 
 const ReqIdSchema = z.string().min(1).max(64)
+const SoundNameSchema = z.string().trim().min(1).max(SOUND_NAME_MAX)
+const SoundVolumeSchema = z.number().int().min(0).max(100)
 
 export const ClientMessageSchema = z.discriminatedUnion('t', [
   HelloSchema,
@@ -231,11 +234,21 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('tokenDelete'), reqId: ReqIdSchema, tokenId: IdSchema }),
   z.object({ t: z.literal('tokenVariantsReorder'), reqId: ReqIdSchema, tokenId: IdSchema, order: z.array(IdSchema).min(1).max(TOKEN_VARIANT_STORED_MAX) }),
   z.object({ t: z.literal('tokenVariantRename'), reqId: ReqIdSchema, tokenId: IdSchema, variantId: IdSchema, name: z.string().max(TOKEN_VARIANT_NAME_MAX) }),
+  z.object({ t: z.literal('soundAdd'), reqId: ReqIdSchema, assetKey: z.string().regex(ASSET_KEY_RE), name: SoundNameSchema, folderId: IdSchema.optional() }),
+  z.object({ t: z.literal('soundUpdate'), reqId: ReqIdSchema, soundId: IdSchema, name: SoundNameSchema.optional(), volume: SoundVolumeSchema.optional() }),
+  z.object({ t: z.literal('soundDelete'), reqId: ReqIdSchema, soundId: IdSchema }),
+  z.object({ t: z.literal('folderAdd'), reqId: ReqIdSchema, name: SoundNameSchema }),
+  z.object({ t: z.literal('folderUpdate'), reqId: ReqIdSchema, folderId: IdSchema, name: SoundNameSchema.optional(), access: z.array(IdSchema).max(100).optional() }),
+  z.object({ t: z.literal('folderDelete'), reqId: ReqIdSchema, folderId: IdSchema }),
+  z.object({ t: z.literal('folderSound'), reqId: ReqIdSchema, folderId: IdSchema, soundId: IdSchema, inFolder: z.boolean() }),
+  z.object({ t: z.literal('soundPlay'), soundId: IdSchema }),
+  z.object({ t: z.literal('soundStopAll') }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessageSchema>
 export type ChatMessage = Extract<ClientMessage, { t: 'chatSend' | 'chatImage' | 'roll' }>
 export type DraftMessage = Extract<ClientMessage, { t: 'draftAdd' | 'draftEdit' | 'draftDelete' }>
 export type TokenMessage = Extract<ClientMessage, { t: 'tokenAdd' | 'tokenVariantAdd' | 'tokenVariantDelete' | 'tokenDelete' | 'tokenVariantsReorder' | 'tokenVariantRename' }>
+export type SoundMessage = Extract<ClientMessage, { t: 'soundAdd' | 'soundUpdate' | 'soundDelete' | 'folderAdd' | 'folderUpdate' | 'folderDelete' | 'folderSound' }>
 
 /** `opId` de uma mensagem `{ t: 'op' }` que falhou no schema, para responder `reject invalid`. */
 export function readOpId(json: unknown): string | null {
@@ -279,6 +292,12 @@ export interface Snapshot {
   drafts?: DraftEntry[]
   /** Biblioteca de tokens de quem recebe. Ausente = vazia. */
   tokens?: TokenEntry[]
+  /** Soundboard de quem recebe. Ausente = vazio. */
+  soundboard?: SoundboardView
+  /** Todas as chaves de som (para pré-carregar). Ausente = nenhuma. */
+  soundKeys?: string[]
+  /** Quanto falta do bloqueio de sons, em ms. 0 ou ausente = sem bloqueio. */
+  soundBlockMs?: number
 }
 
 /** Motivos de `error` (o servidor fecha a conexão logo depois). */
@@ -319,13 +338,16 @@ export type ServerMessage =
   /** Biblioteca de tokens: só as sessões do dono; respostas por draftAck/draftReject. */
   | { t: 'token'; entry: TokenEntry }
   | { t: 'tokenRemoved'; id: string }
+  | { t: 'soundboard'; view: SoundboardView; soundKeys: string[] }
+  | { t: 'soundPlayed'; soundId: string; assetKey: string; volume: number }
+  | { t: 'soundStopped'; blockMs: number }
   | { t: 'draftAck'; reqId: string }
   | { t: 'draftReject'; reqId: string; reason: DraftRejectReason }
   | { t: 'error'; reason: ServerErrorReason }
   /** O mestre renomeou a mesa na página local. */
   | { t: 'tableRenamed'; name: string }
 
-const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete', 'tokenAdd', 'tokenVariantAdd', 'tokenVariantDelete', 'tokenDelete', 'tokenVariantsReorder', 'tokenVariantRename'])
+const DRAFT_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(['draftAdd', 'draftEdit', 'draftDelete', 'tokenAdd', 'tokenVariantAdd', 'tokenVariantDelete', 'tokenDelete', 'tokenVariantsReorder', 'tokenVariantRename', 'soundAdd', 'soundUpdate', 'soundDelete', 'folderAdd', 'folderUpdate', 'folderDelete', 'folderSound'])
 
 /** `reqId` de uma mensagem do rascunho que falhou no schema, para responder `draftReject invalid`. */
 export function readDraftReqId(json: unknown): string | null {

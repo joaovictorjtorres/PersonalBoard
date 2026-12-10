@@ -16,4 +16,4 @@ export type DraftBody = z.infer<typeof DraftBodySchema>
 /** Nota do rascunho: só o dono recebe. `id` e `at` vêm do servidor. */
 export type DraftEntry = { id: string; at: number; editedAt?: number } & DraftBody
 
-export type DraftRejectReason = 'invalid' | 'not_found' | 'full' | 'rate_limited' | 'tokens_full' | 'variants_full' | 'last_variant'
+export type DraftRejectReason = 'invalid' | 'not_found' | 'full' | 'rate_limited' | 'tokens_full' | 'variants_full' | 'last_variant' | 'forbidden' | 'sounds_full' | 'folders_full'

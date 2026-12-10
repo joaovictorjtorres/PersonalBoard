@@ -794,6 +794,12 @@ export function reduceServer<S extends TableState>(s: S, msg: ServerMessage, now
     case 'tokenRemoved':
       return { ...s, tokens: s.tokens.filter((t) => t.id !== msg.id) }
 
+    // Tratados pela store do soundboard (tarefas seguintes).
+    case 'soundboard':
+    case 'soundPlayed':
+    case 'soundStopped':
+      return s
+
     case 'draftRemoved':
       return { ...s, drafts: s.drafts.filter((d) => d.id !== msg.id) }
 
@@ -811,5 +817,8 @@ export function draftRejectText(reason: DraftRejectReason, token = false): strin
   if (reason === 'variants_full') return `Limite de ${TOKEN_VARIANT_LIMIT} variações`
   if (reason === 'full') return `Rascunho cheio (${DRAFT_LIMIT} notas). Apague alguma.`
   if (reason === 'rate_limited') return 'Devagar…'
+  if (reason === 'forbidden') return 'Sem permissão'
+  if (reason === 'sounds_full') return 'Limite de 300 sons'
+  if (reason === 'folders_full') return 'Limite de 30 pastas'
   return token ? 'Não foi possível salvar o token' : 'Não foi possível salvar a nota'
 }

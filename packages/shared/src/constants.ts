@@ -17,7 +17,9 @@ export const MEMBER_COLORS = [
 
 export const LOCK_TTL_MS = 10_000
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-export const ALLOWED_UPLOAD_TYPES = ['image/webp', 'image/png', 'image/jpeg', 'image/gif']
+export const ALLOWED_IMAGE_TYPES = ['image/webp', 'image/png', 'image/jpeg', 'image/gif']
+export const ALLOWED_AUDIO_TYPES = ['audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/mp4']
+export const ALLOWED_UPLOAD_TYPES = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_AUDIO_TYPES]
 export const TABLE_ID_RE = /^[A-Za-z0-9]{10}$/
 export const ASSET_KEY_RE = /^[a-f0-9]{64}$/
 export const UNDO_LIMIT = 50
@@ -74,3 +76,14 @@ export const TOKEN_VARIANT_LIMIT = 9
 export const TOKEN_VARIANT_STORED_MAX = 10
 export const TOKEN_VARIANT_NAME_MAX = 32
 export const TOKEN_FRAME_MAX = 24
+
+// Sons
+export const SOUND_LIMIT = 300
+export const SOUND_FOLDER_LIMIT = 30
+export const SOUND_NAME_MAX = 40
+export const SOUNDS_PER_PAGE = 20
+export const SOUND_MAX_SECONDS = 30
+export const SOUND_BLOCK_MS = 5000
+export const SOUND_PLAY_RATE_PER_SEC = 10
+export const SOUND_DEFAULT_VOLUME = 100
+export const SOUND_MASTER_DEFAULT_VOLUME = 80
