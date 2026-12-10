@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTable, useTableActions } from '../../store/context'
 import { OverlayPortal } from '../OverlayPortal'
 import { floatingStyle, useDismiss } from '../useDismiss'
@@ -20,6 +20,12 @@ export function FolderMenu({ folderId, x, y, onClose, onRename }: Props) {
   const folder = useTable((s) => s.soundboard.folders.find((f) => f.id === folderId))
   const players = useTable((s) => s.soundboard.players)
   const members = useTable((s) => s.members)
+  // Lista local: dois cliques seguidos antes da resposta do servidor não se sobrescrevem.
+  const serverAccess = folder?.access
+  const [access, setAccess] = useState<string[]>(serverAccess ?? [])
+  useEffect(() => {
+    if (serverAccess) setAccess(serverAccess)
+  }, [serverAccess])
   if (!folder) return null
 
   // Jogadores conhecidos pelo servidor mais os que estão na mesa, sem repetir.
@@ -28,8 +34,9 @@ export function FolderMenu({ folderId, x, y, onClose, onRename }: Props) {
   for (const m of Object.values(members)) if (m.role === 'player') byId.set(m.clientId, m.nickname)
 
   const toggle = (clientId: string) => {
-    const access = folder.access.includes(clientId) ? folder.access.filter((id) => id !== clientId) : [...folder.access, clientId]
-    actions.updateFolder(folder.id, { access })
+    const next = access.includes(clientId) ? access.filter((id) => id !== clientId) : [...access, clientId]
+    setAccess(next)
+    actions.updateFolder(folder.id, { access: next })
   }
 
   return (
@@ -41,8 +48,8 @@ export function FolderMenu({ folderId, x, y, onClose, onRename }: Props) {
         <small>Quem tem acesso</small>
         {byId.size === 0 && <small>Ninguém entrou ainda.</small>}
         {[...byId].map(([clientId, nickname]) => (
-          <button key={clientId} role="menuitemcheckbox" aria-checked={folder.access.includes(clientId)} onClick={() => toggle(clientId)}>
-            <span aria-hidden>{folder.access.includes(clientId) ? '✔ ' : '\u2003'}</span>
+          <button key={clientId} role="menuitemcheckbox" aria-checked={access.includes(clientId)} onClick={() => toggle(clientId)}>
+            <span aria-hidden>{access.includes(clientId) ? '✔ ' : '\u2003'}</span>
             {nickname}
           </button>
         ))}

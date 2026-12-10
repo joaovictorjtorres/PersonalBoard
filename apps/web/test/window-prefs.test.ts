@@ -34,3 +34,12 @@ describe('preferências genéricas de janela flutuante', () => {
     expect(readWindowPrefs('mesa:turns:abc')).toEqual({ x: 10, y: 20, minimized: true })
   })
 })
+
+describe('defaultWindowPosition com alinhamento', () => {
+  it('center é o padrão; right encosta na direita com margem', async () => {
+    const { defaultWindowPosition } = await import('../src/ui/windowPrefs')
+    expect(defaultWindowPosition(1000, 360).x).toBe(320)
+    expect(defaultWindowPosition(1000, 360, 'right').x).toBe(1000 - 360 - 16)
+    expect(defaultWindowPosition(300, 360, 'right').x).toBe(8)
+  })
+})

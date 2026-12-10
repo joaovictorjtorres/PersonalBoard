@@ -26,3 +26,26 @@ describe('soundFile', () => {
     expect(pageSlice([], 0)).toEqual({ items: [], page: 1, pages: 1 })
   })
 })
+
+import { normalizeAudioType, soundsInFolder } from '../src/lib/soundFile'
+describe('normalizeAudioType', () => {
+  it('aliases e extensão viram o tipo canônico', () => {
+    expect(normalizeAudioType({ name: 'a.m4a', type: 'audio/x-m4a' })).toBe('audio/mp4')
+    expect(normalizeAudioType({ name: 'a.m4a', type: '' })).toBe('audio/mp4')
+    expect(normalizeAudioType({ name: 'a.mp3', type: 'audio/mp3' })).toBe('audio/mpeg')
+    expect(normalizeAudioType({ name: 'a.wav', type: 'audio/wave' })).toBe('audio/wav')
+    expect(normalizeAudioType({ name: 'a.wav', type: 'audio/x-wav' })).toBe('audio/wav')
+    expect(normalizeAudioType({ name: 'a.ogg', type: '' })).toBe('audio/ogg')
+    expect(normalizeAudioType({ name: 'a.mp3', type: 'audio/mpeg' })).toBe('audio/mpeg')
+  })
+  it('desconhecido = null', () => {
+    expect(normalizeAudioType({ name: 'a.txt', type: 'text/plain' })).toBeNull()
+    expect(normalizeAudioType({ name: 'semext', type: '' })).toBeNull()
+  })
+})
+describe('soundsInFolder', () => {
+  it('segue a ordem da lista de sons (ordem de envio), não a de soundIds', () => {
+    const sounds = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as any[]
+    expect(soundsInFolder(sounds, ['c', 'a', 'x']).map((s) => s.id)).toEqual(['a', 'c'])
+  })
+})

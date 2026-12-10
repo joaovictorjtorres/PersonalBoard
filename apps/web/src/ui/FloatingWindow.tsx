@@ -28,6 +28,8 @@ export interface FloatingWindowProps {
   /** Botões extras na faixa, depois de Minimizar (ex.: Fechar). */
   headerActions?: ReactNode
   className?: string
+  /** Onde abre quando ainda não há posição guardada (padrão: centro). */
+  defaultAlign?: 'center' | 'right'
   children: ReactNode
 }
 
@@ -40,13 +42,14 @@ export function FloatingWindow({
   width,
   headerActions,
   className,
+  defaultAlign,
   children,
 }: FloatingWindowProps) {
   const [prefs, setPrefs] = useState<WindowPrefs>(() => readWindowPrefs(prefsKey))
   const gesture = useRef<Gesture | null>(null)
 
   const viewport = { width: window.innerWidth, height: window.innerHeight }
-  const stored = prefs.x !== null && prefs.y !== null ? { x: prefs.x, y: prefs.y } : defaultWindowPosition(viewport.width, width)
+  const stored = prefs.x !== null && prefs.y !== null ? { x: prefs.x, y: prefs.y } : defaultWindowPosition(viewport.width, width, defaultAlign)
   const pos = clampPosition(stored, { width: Math.min(width, viewport.width), height: HEADER_HEIGHT }, viewport)
 
   const save = (next: WindowPrefs) => {

@@ -90,6 +90,7 @@ describe('SoundPlayer', () => {
     t.player.play('a', 100)
     t.player.unlock()
     t.player.play('a', 100)
+    await tick()
     expect(t.onNeedsUnlock).toHaveBeenCalledTimes(2)
   })
   it('stopAll para todas as fontes ativas', async () => {
@@ -100,5 +101,65 @@ describe('SoundPlayer', () => {
     expect(t.sources).toHaveLength(2)
     t.player.stopAll()
     expect(t.sources.every((s) => s.stop.mock.calls.length === 1)).toBe(true)
+  })
+})
+
+describe('SoundPlayer: desbloqueio, retain e cache de falhas', () => {
+  it('unlock() antes do toque chegar libera o contexto: o som toca e não há aviso', async () => {
+    const t = setup({ state: 'suspended' })
+    t.player.unlock()
+    t.player.play('a', 100)
+    await tick()
+    expect(t.sources).toHaveLength(1)
+    expect(t.onNeedsUnlock).not.toHaveBeenCalled()
+  })
+  it('toque durante o resume em andamento espera e toca', async () => {
+    const t = setup({ state: 'suspended' })
+    t.ctx.resume = () => new Promise<void>((r) => setTimeout(() => { t.ctx.state = 'running'; r() }, 5))
+    t.player.unlock()
+    t.player.play('a', 100)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(t.sources).toHaveLength(1)
+    expect(t.onNeedsUnlock).not.toHaveBeenCalled()
+  })
+  it('retain() descarta buffers que saíram da lista (baixa de novo ao precisar)', async () => {
+    const fetches: string[] = []
+    const t = setup()
+    const base = (t.player as any).fetchBytes as (k: string) => Promise<ArrayBuffer>
+    ;(t.player as any).fetchBytes = (k: string) => (fetches.push(k), base(k))
+    t.player.preload(['a', 'b'])
+    await tick()
+    t.player.retain(['a'])
+    t.player.preload(['a', 'b'])
+    await tick()
+    expect(fetches).toEqual(['a', 'b', 'b'])
+  })
+  it('som de 31 s é decodificado uma vez só e não toca', async () => {
+    let decodes = 0
+    const t = setup({ durations: { big: 31 } })
+    const dec = t.ctx.decodeAudioData
+    t.ctx.decodeAudioData = (b) => (decodes++, dec(b))
+    t.player.preload(['big'])
+    await tick()
+    t.player.play('big', 100)
+    await tick()
+    t.player.preload(['big'])
+    await tick()
+    expect(decodes).toBe(1)
+    expect(t.sources).toHaveLength(0)
+  })
+  it('falha de baixar/decodificar também fica marcada; retain limpa a marca', async () => {
+    let fetches = 0
+    const t = setup()
+    ;(t.player as any).fetchBytes = async () => { fetches++; throw new Error('x') }
+    t.player.preload(['f'])
+    await tick()
+    t.player.preload(['f'])
+    await tick()
+    expect(fetches).toBe(1)
+    t.player.retain([])
+    t.player.preload(['f'])
+    await tick()
+    expect(fetches).toBe(2)
   })
 })

@@ -25,7 +25,7 @@ const welcome = (): ServerMessage => ({
 })
 
 function fakePlayer() {
-  return { preload: vi.fn(), play: vi.fn(), stopAll: vi.fn(), setMasterVolume: vi.fn(), unlock: vi.fn() }
+  return { preload: vi.fn(), play: vi.fn(), stopAll: vi.fn(), setMasterVolume: vi.fn(), unlock: vi.fn(), retain: vi.fn() }
 }
 
 let player: ReturnType<typeof fakePlayer>
@@ -136,5 +136,20 @@ describe('soundboard no store', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('soundboard no store: desbloqueio e retain', () => {
+  it('playSound libera o áudio (unlock) antes de pedir o toque', () => {
+    const store = connected()
+    store.getState().actions.playSound('s1')
+    expect(player.unlock).toHaveBeenCalled()
+    expect(sent().some((m: any) => m.t === 'soundPlay')).toBe(true)
+  })
+  it('welcome e soundboard chamam retain com as chaves, mesmo vazias', () => {
+    connected()
+    expect(player.retain).toHaveBeenLastCalledWith([K])
+    FakeSocket.all[0].receive({ t: 'soundboard', view: { sounds: [], folders: [] }, soundKeys: [] })
+    expect(player.retain).toHaveBeenLastCalledWith([])
   })
 })

@@ -33,7 +33,7 @@ import { loadSelectPrefs, saveSelectPrefs } from '../lib/selectPrefs'
 import { topZ } from './zorder'
 import { playDmSound } from '../lib/dmSound'
 import { SoundPlayer } from '../lib/soundPlayer'
-import { soundFileProblem, soundNameFromFile } from '../lib/soundFile'
+import { normalizeAudioType, soundFileProblem, soundNameFromFile } from '../lib/soundFile'
 import { readSoundVolume, writeSoundVolume } from '../lib/soundPrefs'
 import { normalizeDiceConfig, toRollRequest, type DiceConfig } from '../lib/dice-config'
 
@@ -154,7 +154,7 @@ export interface TableActions {
 
 const SOUND_ADD_GAP_MS = 250
 
-export type SoundPlayerLike = Pick<SoundPlayer, 'preload' | 'play' | 'stopAll' | 'setMasterVolume' | 'unlock'>
+export type SoundPlayerLike = Pick<SoundPlayer, 'preload' | 'play' | 'stopAll' | 'setMasterVolume' | 'unlock' | 'retain'>
 
 export type TableStoreState = TableState & { actions: TableActions }
 export type TableStore = StoreApi<TableStoreState>
@@ -182,6 +182,17 @@ export function createTableStore(
           () => store.setState({ soundUnlockNeeded: true }),
         )
       player.setMasterVolume(readSoundVolume())
+      // O navegador só libera o áudio depois de um gesto: o primeiro clique/tecla na página já destrava.
+      if (!deps.soundPlayer && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        const p = player
+        const unlockOnce = () => {
+          window.removeEventListener('pointerdown', unlockOnce, true)
+          window.removeEventListener('keydown', unlockOnce, true)
+          p.unlock()
+        }
+        window.addEventListener('pointerdown', unlockOnce, true)
+        window.addEventListener('keydown', unlockOnce, true)
+      }
     }
     return player
   }
@@ -337,6 +348,7 @@ export function createTableStore(
             set((s) => reconcileSelection(s, reduceServer(s, msg, Date.now())))
             if (msg.t === 'welcome' || msg.t === 'soundboard') {
               const keys = get().soundKeys
+              getPlayer().retain(keys)
               if (keys.length > 0) getPlayer().preload(keys)
             } else if (msg.t === 'soundPlayed') getPlayer().play(msg.assetKey, msg.volume)
             else if (msg.t === 'soundStopped') getPlayer().stopAll()
@@ -604,9 +616,10 @@ export function createTableStore(
         let ctx: AudioContext | null = null
         try {
           for (const file of files) {
-            const problem = soundFileProblem(file)
-            if (problem) {
-              set((s) => addToast(s, problem))
+            const type = normalizeAudioType(file)
+            const problem = type ? soundFileProblem({ type, size: file.size }) : 'Formato não suportado'
+            if (problem || !type) {
+              set((s) => addToast(s, problem ?? 'Formato não suportado'))
               continue
             }
             try {
@@ -626,7 +639,7 @@ export function createTableStore(
             }
             let assetKey: string
             try {
-              assetKey = await uploadAsset(tableId, file)
+              assetKey = await uploadAsset(tableId, file.type === type ? file : new File([file], file.name, { type }))
             } catch (err) {
               set((s) => addToast(s, err instanceof Error && err.message === 'upload_failed_413' ? 'Som grande demais (máx. 10 MB)' : 'Falha ao enviar o som'))
               continue
@@ -641,7 +654,11 @@ export function createTableStore(
           void ctx?.close().catch(() => {})
         }
       },
-      playSound: (soundId) => sync?.send({ t: 'soundPlay', soundId }),
+      playSound(soundId) {
+        // Sempre vem de um clique: aproveita para liberar o áudio.
+        getPlayer().unlock()
+        sync?.send({ t: 'soundPlay', soundId })
+      },
       stopAllSounds: () => sync?.send({ t: 'soundStopAll' }),
       updateSound(soundId, patch) {
         sendDraft((reqId) => ({ t: 'soundUpdate', reqId, soundId, ...patch }), 's')

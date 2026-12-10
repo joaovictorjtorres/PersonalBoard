@@ -8,6 +8,32 @@ export function soundNameFromFile(fileName: string): string {
   return name.slice(0, SOUND_NAME_MAX)
 }
 
+const TYPE_ALIASES: Record<string, string> = {
+  'audio/x-m4a': 'audio/mp4',
+  'audio/m4a': 'audio/mp4',
+  'audio/mp3': 'audio/mpeg',
+  'audio/x-mpeg': 'audio/mpeg',
+  'audio/x-wav': 'audio/wav',
+  'audio/wave': 'audio/wav',
+}
+const EXT_TYPES: Record<string, string> = { m4a: 'audio/mp4', mp4: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg' }
+
+/** Tipo canônico aceito pelo servidor (corrige apelidos do navegador e tipo vazio pela extensão); null = não é áudio aceito. */
+export function normalizeAudioType(file: { name: string; type: string }): string | null {
+  const type = file.type.toLowerCase().trim()
+  const mapped = TYPE_ALIASES[type] ?? type
+  if (ALLOWED_AUDIO_TYPES.includes(mapped)) return mapped
+  if (type !== '' && type !== 'application/octet-stream') return null
+  if (!file.name.includes('.')) return null
+  return EXT_TYPES[file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()] ?? null
+}
+
+/** Sons da pasta na ordem da lista de sons (ordem de envio). */
+export function soundsInFolder<T extends { id: string }>(sounds: T[], soundIds: string[]): T[] {
+  const set = new Set(soundIds)
+  return sounds.filter((s) => set.has(s.id))
+}
+
 export function isAllowedAudio(type: string): boolean {
   return ALLOWED_AUDIO_TYPES.includes(type)
 }

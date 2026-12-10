@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { SoundEntry } from '@mesa/shared'
 import { useTable, useTableActions } from '../../store/context'
-import { pageSlice } from '../../lib/soundFile'
+import { pageSlice, soundsInFolder } from '../../lib/soundFile'
 import { FloatingWindow } from '../FloatingWindow'
 import { FolderMenu } from './FolderMenu'
 import { SoundMenu, canOpenSoundMenu } from './SoundMenu'
@@ -48,6 +48,7 @@ function SoundUnlockNotice() {
 function useBlockedSeconds(until: number): number {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
+    setNow(performance.now())
     if (until <= performance.now()) return
     const id = setInterval(() => {
       const t = performance.now()
@@ -81,8 +82,7 @@ function SoundsPanel({ tableId }: { tableId: string }) {
   const folder = folders.find((f) => f.id === tab)
   const selected = folder ? folder.id : isGm ? ALL_TAB : (folders[0]?.id ?? ALL_TAB)
   const current = folders.find((f) => f.id === selected)
-  const byId = new Map(sounds.map((s) => [s.id, s]))
-  const inTab = current ? current.soundIds.flatMap((id) => byId.get(id) ?? []) : isGm ? sounds : []
+  const inTab = current ? soundsInFolder(sounds, current.soundIds) : isGm ? sounds : []
   const view = pageSlice(inTab, page)
   const noFolders = !isGm && folders.length === 0
   const canUpload = isGm || !!current
@@ -94,6 +94,7 @@ function SoundsPanel({ tableId }: { tableId: string }) {
       className="sounds-window"
       prefsKey={soundsWindowKey(tableId)}
       width={SOUNDS_WINDOW_WIDTH}
+      defaultAlign="right"
       title={<strong>Sons</strong>}
       headerActions={
         <button type="button" className="icon-button" aria-label="Fechar" title="Fechar" onClick={() => setOpen(false)}>

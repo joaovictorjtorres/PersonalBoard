@@ -14,6 +14,10 @@ export interface AudioLike {
 export class SoundPlayer {
   private ctx: AudioLike | null = null
   private buffers = new Map<string, { duration: number }>()
+  /** Chaves que falharam ou passam de SOUND_MAX_SECONDS: não baixa nem decodifica de novo. */
+  private failed = new Set<string>()
+  private keep: Set<string> | null = null
+  private resuming: Promise<void> | null = null
   private loading = new Map<string, Promise<{ duration: number } | null>>()
   private active = new Set<any>()
   private generation = 0
@@ -33,15 +37,23 @@ export class SoundPlayer {
   private load(key: string): Promise<{ duration: number } | null> {
     const have = this.buffers.get(key)
     if (have) return Promise.resolve(have)
+    if (this.failed.has(key)) return Promise.resolve(null)
     let p = this.loading.get(key)
     if (!p) {
       p = this.fetchBytes(key)
         .then((bytes) => this.context().decodeAudioData(bytes))
         .then((buf) => {
-          this.buffers.set(key, buf)
+          if (buf.duration > SOUND_MAX_SECONDS) {
+            if (!this.keep || this.keep.has(key)) this.failed.add(key)
+            return null
+          }
+          if (!this.keep || this.keep.has(key)) this.buffers.set(key, buf)
           return buf
         })
-        .catch(() => null)
+        .catch(() => {
+          if (!this.keep || this.keep.has(key)) this.failed.add(key)
+          return null
+        })
         .finally(() => this.loading.delete(key))
       this.loading.set(key, p)
     }
@@ -52,6 +64,13 @@ export class SoundPlayer {
     for (const k of keys) void this.load(k)
   }
 
+  /** Esquece buffers e falhas de chaves que não estão mais na lista. */
+  retain(keys: string[]): void {
+    const keep = (this.keep = new Set(keys))
+    for (const k of [...this.buffers.keys()]) if (!keep.has(k)) this.buffers.delete(k)
+    for (const k of [...this.failed]) if (!keep.has(k)) this.failed.delete(k)
+  }
+
   setMasterVolume(v: number): void {
     this.master = Math.min(100, Math.max(0, v))
   }
@@ -59,6 +78,18 @@ export class SoundPlayer {
   play(assetKey: string, volume: number): void {
     const gen = this.generation
     const ctx = this.context()
+    if (ctx.state === 'suspended' && this.resuming) {
+      // Um desbloqueio já está em andamento: espera terminar e toca.
+      void this.resuming.then(() => {
+        if (gen !== this.generation) return
+        if (ctx.state !== 'suspended') this.play(assetKey, volume)
+        else if (!this.warned) {
+          this.warned = true
+          this.onNeedsUnlock()
+        }
+      })
+      return
+    }
     if (ctx.state === 'suspended') {
       if (!this.warned) {
         this.warned = true
@@ -99,6 +130,12 @@ export class SoundPlayer {
 
   unlock(): void {
     this.warned = false
-    void this.context().resume().catch(() => {})
+    const p: Promise<void> = this.context()
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        if (this.resuming === p) this.resuming = null
+      })
+    this.resuming = p
   }
 }

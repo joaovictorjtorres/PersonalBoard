@@ -31,8 +31,13 @@ export function writeWindowPrefs(key: string, prefs: WindowPrefs): void {
   }
 }
 
-export function defaultWindowPosition(viewportWidth: number, width: number): { x: number; y: number } {
-  return { x: Math.max(8, Math.round((viewportWidth - width) / 2)), y: WINDOW_TOP }
+export function defaultWindowPosition(
+  viewportWidth: number,
+  width: number,
+  align: 'center' | 'right' = 'center',
+): { x: number; y: number } {
+  const x = align === 'right' ? viewportWidth - width - 16 : Math.round((viewportWidth - width) / 2)
+  return { x: Math.max(8, x), y: WINDOW_TOP }
 }
 
 /** Mantém `size` (largura da janela, altura do cabeçalho) dentro da tela. */

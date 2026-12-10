@@ -8,8 +8,8 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** Ctrl+Q (ou Cmd+Q): o mestre para todos os sons. */
-export function shouldStopAllSounds(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key'>, isGm: boolean): boolean {
-  return isGm && !!(e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'q'
+export function shouldStopAllSounds(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key' | 'repeat'>, isGm: boolean): boolean {
+  return isGm && !e.repeat && !!(e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'q'
 }
 
 export function useKeyboard(): void {
