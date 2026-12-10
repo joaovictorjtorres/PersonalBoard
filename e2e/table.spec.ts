@@ -2230,7 +2230,12 @@ test('tokens: menu da lista mostra todas as variações, reordena arrastando, re
   await expect.poll(async () => ((await objects(ana)) as any[])[0].token.variants).toEqual([k3, k1, k2])
   expect(((await objects(ana)) as any[])[0].assetKey).toBe(placed.assetKey)
 
-  // 2b. Opções da última linha aparecem inteiras, sem precisar rolar o menu.
+  // 2b. Opções abrem por cima (as linhas não se mexem) e as da última linha aparecem inteiras, sem rolar o menu.
+  const thirdY = (await rows.nth(2).boundingBox())!.y
+  await menu.getByRole('button', { name: 'Opções de Variação 2' }).click()
+  await expect(menu.getByRole('menuitem', { name: 'Renomear' })).toBeVisible()
+  expect((await rows.nth(2).boundingBox())!.y).toBe(thirdY)
+  await menu.getByRole('button', { name: 'Opções de Variação 2' }).click()
   await menu.getByRole('button', { name: 'Opções de Variação 3' }).click()
   await expect(menu.getByRole('menuitem', { name: 'Excluir variação' })).toBeVisible()
   expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
@@ -2243,7 +2248,8 @@ test('tokens: menu da lista mostra todas as variações, reordena arrastando, re
   await menu.getByLabel('Nome da variação').press('Enter')
   await expect(rows.first()).toContainText('Ferido')
 
-  // 4. Excluir: cancelar não apaga; confirmar apaga.
+  // 4. Excluir: cancelar não apaga; confirmar apaga. Antes, espera o limite de 5 pedidos/s da biblioteca (o teste é mais rápido que uma pessoa).
+  await ana.waitForTimeout(1100)
   await menu.getByRole('button', { name: 'Opções de Ferido' }).click()
   await menu.getByRole('menuitem', { name: 'Excluir variação' }).click()
   await expect(confirmDialog(ana)).toContainText("Excluir a variação 'Ferido'?")

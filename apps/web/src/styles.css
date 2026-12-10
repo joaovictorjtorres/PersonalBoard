@@ -241,4 +241,4 @@ a.button.primary:hover, button.primary:hover:not(:disabled) { background: #5272e
 .token-variant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-variant-row input { flex: 1; }
 .token-variant-more { padding: 2px; display: flex; }
-.token-variant-options { flex-basis: 100%; display: flex; flex-direction: column; padding: 2px 0 2px 24px; }
+.token-variant-options { position: fixed; z-index: 10; display: flex; flex-direction: column; padding: 4px; background: #23262e; border: 1px solid #3a3e48; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }

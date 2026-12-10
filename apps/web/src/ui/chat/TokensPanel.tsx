@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { EllipsisVertical, GripVertical, Plus } from 'lucide-react'
 import { TOKEN_VARIANT_NAME_MAX, type TokenEntry, type TokenFrame } from '@mesa/shared'
 import { useTable, useTableActions } from '../../store/context'
@@ -102,7 +102,8 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
   const actions = useTableActions()
   // Sempre a versão atual da biblioteca: reordenar e renomear aparecem na hora.
   const token = useTable((s) => s.tokens.find((t) => t.id === opened.id)) ?? opened
-  const [options, setOptions] = useState<string | null>(null)
+  // Lista suspensa do ⋮: posição fixa presa ao botão, por cima das linhas (não empurra nem é cortada pela rolagem).
+  const [options, setOptions] = useState<{ id: string; style: CSSProperties } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
@@ -115,7 +116,7 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
 
   return (
     <OverlayPortal>
-      <div ref={ref} className="panel popover floating context-menu" role="menu" aria-label="Menu do token" style={floatingStyle(x, y, 240)}>
+      <div ref={ref} className="panel popover floating context-menu" role="menu" aria-label="Menu do token" style={floatingStyle(x, y, 240)} onScroll={() => setOptions(null)}>
         <button role="menuitem" onClick={() => { onAddVariant(); onClose() }}>
           Adicionar variação
         </button>
@@ -186,13 +187,16 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
                 <button
                   className="token-variant-more"
                   aria-label={`Opções de ${label}`}
-                  aria-expanded={options === v.id}
-                  onClick={() => setOptions((o) => (o === v.id ? null : v.id))}
+                  aria-expanded={options?.id === v.id}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    setOptions((o) => (o?.id === v.id ? null : { id: v.id, style: optionsStyle(r) }))
+                  }}
                 >
                   <EllipsisVertical size={14} aria-hidden />
                 </button>
-                {options === v.id && (
-                  <div className="token-variant-options" role="menu" aria-label={`Opções de ${label}`}>
+                {options?.id === v.id && (
+                  <div className="token-variant-options" role="menu" aria-label={`Opções de ${label}`} style={options.style}>
                     <button role="menuitem" onClick={() => { setOptions(null); setRenaming(v.id) }}>
                       Renomear
                     </button>
@@ -213,4 +217,17 @@ function TokenMenu({ token: opened, x, y, onClose, onAddVariant }: { token: Toke
       </div>
     </OverlayPortal>
   )
+}
+
+const OPTIONS_WIDTH = 160
+const OPTIONS_HEIGHT = 80
+
+/** Abaixo do ⋮, alinhada à direita dele; sem espaço embaixo, abre para cima. Sempre dentro da janela. */
+function optionsStyle(r: DOMRect): CSSProperties {
+  const below = r.bottom + 2 + OPTIONS_HEIGHT <= window.innerHeight
+  return {
+    left: Math.max(8, Math.min(r.right - OPTIONS_WIDTH, window.innerWidth - OPTIONS_WIDTH - 8)),
+    top: below ? r.bottom + 2 : Math.max(8, r.top - 2 - OPTIONS_HEIGHT),
+    width: OPTIONS_WIDTH,
+  }
 }
