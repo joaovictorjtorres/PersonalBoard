@@ -5,4 +5,6 @@ import { defineConfig } from 'vitest/config'
 // the pool is a Vite plugin, a single worker is the only mode and storage is not isolated per test.
 export default defineConfig({
   plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
+  // Os testes do TableDO usam esperas reais (limite de 5 pedidos/s); no runner do GitHub 5 s é pouco.
+  test: { testTimeout: 15_000 },
 })
