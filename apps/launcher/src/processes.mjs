@@ -197,10 +197,13 @@ export async function extractZip(deps, zipFile, destDir) {
     const tar = deps.tarExe ?? path.win32.join(systemRoot, 'System32', 'tar.exe')
     const first = await runCommand(deps, tar, ['-xf', zipFile, '-C', destDir])
     if (first.code === 0) return
+    // Sem PSModulePath herdado: aberto a partir do PowerShell 7, o 5.1 carregaria o módulo de zip do 7, que
+    // falha nele sem mudar o código de saída. Com 'Stop', qualquer erro vira saída diferente de zero.
+    const env = Object.fromEntries(Object.entries(deps.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'))
     const ps = await runCommand(deps, 'powershell.exe', [
       '-NoProfile', '-NonInteractive', '-Command',
-      `$ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath ${psQuote(zipFile)} -DestinationPath ${psQuote(destDir)} -Force`,
-    ])
+      `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath ${psQuote(zipFile)} -DestinationPath ${psQuote(destDir)} -Force`,
+    ], { env })
     if (ps.code === 0) return
     throw new Error(`não foi possível extrair o zip (${(ps.output || first.output).trim().slice(-200)})`)
   }

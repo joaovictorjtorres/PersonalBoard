@@ -215,8 +215,18 @@ describe('extractZip / runCommand', () => {
     expect(h.spawns[1].command).toBe('powershell.exe')
     expect(h.spawns[1].args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-Command'])
     expect(h.spawns[1].args[3]).toBe(
-      `$ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath 'C:\\Users\\D''Ávila\\AppData\\Local\\Temp\\a b.zip' -DestinationPath '${path.join(base, 'dest').replaceAll("'", "''")}' -Force`,
+      `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath 'C:\\Users\\D''Ávila\\AppData\\Local\\Temp\\a b.zip' -DestinationPath '${path.join(base, 'dest').replaceAll("'", "''")}' -Force`,
     )
+  })
+
+  it('Expand-Archive roda no powershell.exe sem herdar o PSModulePath (módulos do PowerShell 7 quebram o 5.1)', async () => {
+    const h = createHarness({ base, extractOk: false })
+    h.deps.env = { ...h.deps.env, PSModulePath: 'C:\\program files\\powershell\\7\\Modules;C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\Modules' }
+    await expect(extractZip(h.deps, path.join(base, 'a.zip'), path.join(base, 'dest'))).rejects.toThrow()
+    expect(h.spawns[1].command).toBe('powershell.exe')
+    const env = h.spawns[1].options.env
+    expect(env).toBeDefined()
+    expect(Object.keys(env).some((k) => k.toLowerCase() === 'psmodulepath')).toBe(false)
   })
 
   it('runCommand: código e saída; -1 em erro de spawn', async () => {
@@ -258,14 +268,7 @@ describe.runIf(process.platform === 'win32')('Windows real', () => {
     const zip = await makeZip(base)
     const dest = path.join(base, 'a b ção')
     const tarExe = path.join(base, 'sem-tar', 'tar.exe')
-    const outputs = []
-    const deps = { ...realDeps(), tarExe }
-    const spy = { ...deps, spawn: (cmd, args, opts) => { const c = spawn(cmd, args, opts); c.stdout?.on('data', (d) => outputs.push(String(d))); c.stderr?.on('data', (d) => outputs.push(String(d))); return c } }
-    await extractZip(spy, zip, dest)
-    if (!fs.existsSync(path.join(dest, 'oi.txt'))) {
-      const tree = fs.readdirSync(base, { recursive: true }).join(' | ')
-      throw new Error(`DIAG zip=${zip} exists=${fs.existsSync(zip)} tree=${tree} out=${outputs.join('').slice(-1500)}`)
-    }
+    await extractZip({ ...realDeps(), tarExe }, zip, dest)
     expect(fs.readFileSync(path.join(dest, 'oi.txt'), 'utf8')).toBe('olá')
   }, WIN_REAL_TIMEOUT_MS)
 
