@@ -14,7 +14,7 @@ export interface AudioLike {
 export class SoundPlayer {
   private ctx: AudioLike | null = null
   private buffers = new Map<string, { duration: number }>()
-  /** Chaves que falharam ou passam de SOUND_MAX_SECONDS: não baixa nem decodifica de novo. */
+  /** Chaves que não decodificam ou passam de SOUND_MAX_SECONDS: não baixa nem decodifica de novo. */
   private failed = new Set<string>()
   private keep: Set<string> | null = null
   private resuming: Promise<void> | null = null
@@ -40,20 +40,28 @@ export class SoundPlayer {
     if (this.failed.has(key)) return Promise.resolve(null)
     let p = this.loading.get(key)
     if (!p) {
+      const markFailed = () => {
+        if (!this.keep || this.keep.has(key)) this.failed.add(key)
+      }
       p = this.fetchBytes(key)
-        .then((bytes) => this.context().decodeAudioData(bytes))
-        .then((buf) => {
-          if (buf.duration > SOUND_MAX_SECONDS) {
-            if (!this.keep || this.keep.has(key)) this.failed.add(key)
-            return null
-          }
-          if (!this.keep || this.keep.has(key)) this.buffers.set(key, buf)
-          return buf
-        })
-        .catch(() => {
-          if (!this.keep || this.keep.has(key)) this.failed.add(key)
-          return null
-        })
+        .then(
+          (bytes) =>
+            this.context()
+              .decodeAudioData(bytes)
+              .then((buf) => {
+                if (buf.duration > SOUND_MAX_SECONDS) {
+                  markFailed()
+                  return null
+                }
+                if (!this.keep || this.keep.has(key)) this.buffers.set(key, buf)
+                return buf
+              })
+              .catch(() => {
+                markFailed() // áudio ilegível: baixar de novo não adianta
+                return null
+              }),
+          () => null, // rede ou HTTP: não marca, o próximo toque ou carregamento tenta de novo
+        )
         .finally(() => this.loading.delete(key))
       this.loading.set(key, p)
     }

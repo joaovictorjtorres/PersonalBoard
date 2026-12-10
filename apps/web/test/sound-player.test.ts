@@ -148,10 +148,11 @@ describe('SoundPlayer: desbloqueio, retain e cache de falhas', () => {
     expect(decodes).toBe(1)
     expect(t.sources).toHaveLength(0)
   })
-  it('falha de baixar/decodificar também fica marcada; retain limpa a marca', async () => {
+  it('falha de decodificar fica marcada (não baixa de novo); retain limpa a marca', async () => {
     let fetches = 0
     const t = setup()
-    ;(t.player as any).fetchBytes = async () => { fetches++; throw new Error('x') }
+    ;(t.player as any).fetchBytes = async () => { fetches++; return new ArrayBuffer(1) }
+    t.ctx.decodeAudioData = async () => { throw new Error('ilegível') }
     t.player.preload(['f'])
     await tick()
     t.player.preload(['f'])
@@ -161,5 +162,32 @@ describe('SoundPlayer: desbloqueio, retain e cache de falhas', () => {
     t.player.preload(['f'])
     await tick()
     expect(fetches).toBe(2)
+  })
+  it('falha de rede não deixa o som mudo: o próximo toque tenta de novo e toca', async () => {
+    const t = setup()
+    const ok = (t.player as any).fetchBytes as (k: string) => Promise<ArrayBuffer>
+    let calls = 0
+    ;(t.player as any).fetchBytes = (k: string) => (++calls === 1 ? Promise.reject(new Error('rede')) : ok(k))
+    t.player.preload(['a'])
+    await tick()
+    expect(t.sources).toHaveLength(0)
+    t.player.play('a', 100)
+    await tick()
+    expect(calls).toBe(2)
+    expect(t.sources).toHaveLength(1)
+  })
+  it('áudio de 31 s não fica no cache de buffers e é decodificado uma vez só', async () => {
+    let decodes = 0
+    const t = setup({ durations: { big: 31 } })
+    const dec = t.ctx.decodeAudioData
+    t.ctx.decodeAudioData = (b) => (decodes++, dec(b))
+    t.player.preload(['big'])
+    await tick()
+    t.player.preload(['big'])
+    t.player.play('big', 100)
+    await tick()
+    expect((t.player as any).buffers.has('big')).toBe(false)
+    expect(decodes).toBe(1)
+    expect(t.sources).toHaveLength(0)
   })
 })
