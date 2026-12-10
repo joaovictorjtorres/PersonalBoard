@@ -258,7 +258,14 @@ describe.runIf(process.platform === 'win32')('Windows real', () => {
     const zip = await makeZip(base)
     const dest = path.join(base, 'a b ção')
     const tarExe = path.join(base, 'sem-tar', 'tar.exe')
-    await extractZip({ ...realDeps(), tarExe }, zip, dest)
+    const outputs = []
+    const deps = { ...realDeps(), tarExe }
+    const spy = { ...deps, spawn: (cmd, args, opts) => { const c = spawn(cmd, args, opts); c.stdout?.on('data', (d) => outputs.push(String(d))); c.stderr?.on('data', (d) => outputs.push(String(d))); return c } }
+    await extractZip(spy, zip, dest)
+    if (!fs.existsSync(path.join(dest, 'oi.txt'))) {
+      const tree = fs.readdirSync(base, { recursive: true }).join(' | ')
+      throw new Error(`DIAG zip=${zip} exists=${fs.existsSync(zip)} tree=${tree} out=${outputs.join('').slice(-1500)}`)
+    }
     expect(fs.readFileSync(path.join(dest, 'oi.txt'), 'utf8')).toBe('olá')
   }, WIN_REAL_TIMEOUT_MS)
 
